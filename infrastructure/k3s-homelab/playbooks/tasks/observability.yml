@@ -15,6 +15,7 @@
     --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage={{
       prometheus_storage_size
     }}
+    --set-string prometheus-node-exporter.extraArgs[0]=--collector.textfile.directory=/host/root/var/lib/kalaxy3/gpu-metrics
     --set grafana.persistence.enabled=true
     --set grafana.persistence.storageClassName={{
       nfs_ssd_storage_class

@@ -1,0 +1,74 @@
+---
+- name: Remove only the AMD qualification registration configuration
+  hosts: amd64-03
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require explicit qualified release invocation
+      ansible.builtin.assert:
+        that:
+          - kalaxy3_release_verified | default(false) | bool
+    - name: Require dedicated K3s data filesystem
+      ansible.builtin.command:
+        argv: [findmnt, --mountpoint, /var/lib/rancher/k3s, --noheadings]
+      changed_when: false
+    - name: Inspect qualification configuration
+      ansible.builtin.stat:
+        path: /etc/rancher/k3s/config.yaml.d/10-qualification.yaml
+      register: qualification_file
+    - name: Read existing qualification configuration
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/config.yaml.d/10-qualification.yaml
+      register: qualification_content
+      when: qualification_file.stat.exists
+    - name: Require the exact qualification-only configuration
+      ansible.builtin.assert:
+        that:
+          - >-
+            (qualification_content.content | b64decode | from_yaml) in
+            [{'node-taint': ['kalaxy3.io/qualification=pending:NoSchedule']},
+             {'node-taint': 'kalaxy3.io/qualification=pending:NoSchedule'}]
+      when: qualification_file.stat.exists
+    - name: Remove registration-time qualification configuration
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/config.yaml.d/10-qualification.yaml
+        state: absent
+
+- name: Release the verified AMD worker from qualification scheduling hold
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars:
+    ansible_become: false
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    kubeconfig: "{{ playbook_dir }}/../kubeconfig-kalaxy3.yaml"
+  tasks:
+    - name: Inspect the target node
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ kubeconfig }}"
+        api_version: v1
+        kind: Node
+        name: amd64-03
+      register: target
+    - name: Verify exact target and qualification taint
+      ansible.builtin.assert:
+        that:
+          - target.resources | length == 1
+          - target.resources[0].status.allocatable['amd.com/gpu'] | int == 1
+          - (target.resources[0].status.conditions | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 1
+          - >-
+            (target.resources[0].spec.taints | default([])) in
+            [[], [{'key': 'kalaxy3.io/qualification', 'value': 'pending',
+                   'effect': 'NoSchedule'}]]
+    - name: Remove only the verified qualification taint
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ kubeconfig }}"
+          - taint
+          - node
+          - amd64-03
+          - kalaxy3.io/qualification:NoSchedule-
+      when: target.resources[0].spec.taints | default([]) | length > 0

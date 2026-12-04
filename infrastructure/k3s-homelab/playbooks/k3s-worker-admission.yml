@@ -1,0 +1,120 @@
+---
+- name: Admit AMD worker into operational Kalaxy3 cluster
+  hosts: amd64-03
+  become: true
+  gather_facts: true
+  serial: 1
+
+  tasks:
+    - name: Verify admission target and cluster version
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == "amd64-03"
+          - ansible_host == "192.168.2.63"
+          - inventory_hostname in groups['k3s_agents']
+          - k3s_version == "v1.36.2+k3s1"
+          - ansible_kernel == "7.0.0-44-generic"
+          - ansible_swaptotal_mb == 0
+
+    - name: Verify dedicated K3s storage
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - -n
+          - -M
+          - /var/lib/rancher/k3s
+          - -o
+          - SOURCE,FSTYPE
+      register: k3s_storage
+      changed_when: false
+
+    - name: Require expected storage device
+      ansible.builtin.assert:
+        that:
+          - >-
+            k3s_storage.stdout.split()
+            ==
+            ['/dev/mapper/ubuntu--vg-k3s--data', 'ext4']
+
+    - name: Read existing cluster join token
+      ansible.builtin.slurp:
+        src: >-
+          {{ hostvars[groups['k3s_servers'][0]].k3s_token_file }}
+      delegate_to: "{{ groups['k3s_servers'][0] }}"
+      register: token_data
+      no_log: true
+
+    - name: Establish canonical cluster token fact
+      ansible.builtin.set_fact:
+        k3s_cluster_token: >-
+          {{ token_data.content | b64decode | trim }}
+      delegate_to: "{{ groups['k3s_servers'][0] }}"
+      delegate_facts: true
+      no_log: true
+
+    - name: Create agent configuration directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /etc/rancher/k3s
+        - /etc/rancher/k3s/config.yaml.d
+        - /etc/systemd/system/k3s-agent.service.d
+
+    - name: Write canonical agent configuration
+      ansible.builtin.template:
+        src: ../templates/k3s-agent-config.yml.j2
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0600"
+      no_log: true
+      notify: Restart K3s agent
+
+    - name: Protect worker during qualification
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml.d/10-qualification.yaml
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          node-taint:
+            - "kalaxy3.io/qualification=pending:NoSchedule"
+
+    - name: Require dedicated storage before agent startup
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/k3s-agent.service.d/10-storage.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Unit]
+          RequiresMountsFor=/var/lib/rancher/k3s
+          AssertPathIsMountPoint=/var/lib/rancher/k3s
+      notify: Restart K3s agent
+
+    - name: Refresh systemd configuration
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Reuse canonical K3s installation
+      ansible.builtin.include_tasks: tasks/install-k3s.yml
+      vars:
+        k3s_install_role: agent
+        k3s_service_name: k3s-agent
+
+    - name: Apply pending agent restart
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure K3s agent is running
+      ansible.builtin.systemd:
+        name: k3s-agent
+        state: started
+        enabled: true
+
+  handlers:
+    - name: Restart K3s agent
+      ansible.builtin.systemd:
+        name: k3s-agent
+        state: restarted

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "image": {
+    "version": "0.34.0",
+    "source_tag": "0.34.0-rocm",
+    "reference": "docker.io/ollama/ollama@sha256:3cf915694aa2f7c18f3426432b729f9c047f9a3070a8574c197ac39a60647762"
+  },
+  "placement": {
+    "target_node": "amd64-03"
+  },
+  "storage": {
+    "class_name": "local-path",
+    "size": "1Ti"
+  },
+  "service": {
+    "namespace": "ollama-amd",
+    "api_port": 11434
+  }
+}

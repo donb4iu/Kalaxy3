@@ -1,0 +1,36 @@
+---
+kalaxy3_cost:
+  purchase_price_usd: 3499.99
+  residual_value_usd: 1750.00
+  useful_life_months: 60
+  average_watts: 65
+  cpu_cores: 32
+  memory_gib: 32
+  physical_memory_gib: 128
+  power_accounting:
+    method: component-estimate
+    confidence: low
+    measured: false
+  gpu:
+    enabled: true
+    kubernetes_schedulable: true
+    vendor: amd
+    model: radeon-8060s
+    memory_gib: 96
+    count: 1
+    purchase_price_usd: 0.00
+    residual_value_usd: 0.00
+    useful_life_months: 60
+    average_incremental_watts: 0.00
+
+kalaxy3_node_labels:
+  kalaxy3.io/hardware-class: ryzen-ai-max-395-128gb
+  kalaxy3.io/cost-profile: amd64-unified-memory
+  kalaxy3.io/node-role: worker
+  kalaxy3.io/workload-pool: ai
+  kalaxy3.io/power-class: high-capacity
+  kalaxy3.io/storage-role: local-model-cache
+  kalaxy3.io/gpu-capable: "true"
+  kalaxy3.io/gpu-vendor: amd
+  kalaxy3.io/gpu-model: radeon-8060s
+  kalaxy3.io/gpu-memory-gib: "96"

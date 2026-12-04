@@ -17,10 +17,10 @@ kalaxy3_cost:
     measured: false
   gpu:
     enabled: true
-    kubernetes_schedulable: false
+    kubernetes_schedulable: true
     vendor: nvidia
     model: rtx-3060-lhr
-    memory_gib: 8
+    memory_gib: 12
     count: 1
     purchase_price_usd: 500.00
     residual_value_usd: 350.00
@@ -41,4 +41,4 @@ kalaxy3_node_labels:
   kalaxy3.io/gpu-capable: "true"
   kalaxy3.io/gpu-vendor: nvidia
   kalaxy3.io/gpu-model: rtx-3060-lhr
-  kalaxy3.io/gpu-memory-gib: "8"
+  kalaxy3.io/gpu-memory-gib: "12"

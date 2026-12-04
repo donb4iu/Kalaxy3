@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "device_plugin": {
+    "version": "1.31.0.12",
+    "architecture": "linux-amd64",
+    "reference": "docker.io/rocm/k8s-device-plugin@sha256:6437c74f6566e5d11c20c42369fca7194315943aea91f7bd6c98de1b19caf117"
+  },
+  "qualification_image": {
+    "version": "7.2.1",
+    "architecture": "linux-amd64",
+    "reference": "docker.io/rocm/dev-ubuntu-24.04@sha256:3db551c4e1229aac1857ac44fcb6141bb749f41348eb572452f11279153c13c3"
+  }
+}

@@ -1,0 +1,34 @@
+---
+- name: Expose AMD GPU capability in Kubernetes
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    kalaxy3_kubeconfig: "{{ playbook_dir }}/../kubeconfig-kalaxy3.yaml"
+
+  tasks:
+    - name: Load AMD platform release lock
+      ansible.builtin.set_fact:
+        amd_platform_lock: >-
+          {{
+            lookup(
+              'ansible.builtin.file',
+              playbook_dir ~ '/../amd-platforms.json'
+            ) | from_json
+          }}
+
+    - name: Deploy isolated AMD device plugin
+      kubernetes.core.k8s:
+        kubeconfig: "{{ kalaxy3_kubeconfig }}"
+        state: present
+        definition: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              '../manifests/amd-device-plugin.yml.j2'
+            ) | from_yaml
+          }}

@@ -1,0 +1,48 @@
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kalaxy3-amd-device-plugin
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      app: kalaxy3-amd-device-plugin
+  template:
+    metadata:
+      labels:
+        app: kalaxy3-amd-device-plugin
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: amd64-03
+        kubernetes.io/arch: amd64
+      tolerations:
+        - key: kalaxy3.io/qualification
+          operator: Equal
+          value: pending
+          effect: NoSchedule
+      containers:
+        - name: amd-device-plugin
+          image: "{{ amd_platform_lock.device_plugin.reference }}"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: device-plugins
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: sys
+              mountPath: /sys
+              readOnly: true
+      volumes:
+        - name: device-plugins
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: sys
+          hostPath:
+            path: /sys
+            type: Directory
