@@ -4,6 +4,7 @@
 
 | Section | Record | Summary | Class | Status | Valid as of |
 |---|---|---|---|---|---|
+| installation | [AMD Strix Halo worker and 70B inference](../../installation/amd64-03-strix-halo-worker-admission.md) | Eight-node worker admission, three-GPU telemetry parity, and isolated 70B ROCm inference with 65,536-token context allocation. Arithmetic, cost reconciliation and cold rebuild remain open. | sage-current | implemented | 2026-12-03 |
 | installation | [AMD64 NoCloud Seed USB Helper](../../installation/old/amd64-nocloud-seed-helper.md) | This guide creates one script that prepares the amd64 NoCloud seed USB for Ubuntu Server autoinstall. | legacy-evidence | historical | 2026-06-01 |
 | installation | [AMD64 Node and Longhorn installation and Rebuild Guide](../../installation/kalaxy3-amd64-node-and-longhorn-installation-evidence.md) | Project: Kalaxy3 Completed: July 19, 2026, America/Chicago Kubernetes timestamps: July 20, 2026 UTC Target path: markdown/installation/kalaxy3-amd64-node-and-longhorn-installation-evidence.md Node: amd64-01 Node address: 192.168.2.61 K3s version: v1.36.2+k3s1 Longhorn version: v1.12.0 | legacy-evidence | historical | 2026-07-19 |
 | installation | [amd64-02 K3s and Longhorn Node Addition](../../installation/kalaxy3-amd64-02-k3s-longhorn-node-addition.md) | This document chronicles the addition of amd64-02 to the Kalaxy3 cluster as: | legacy-evidence | historical | 2026-07-21 |
