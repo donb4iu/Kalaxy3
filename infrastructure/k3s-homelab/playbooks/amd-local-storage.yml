@@ -1,0 +1,137 @@
+---
+- name: Provision AMD local inference storage
+  hosts: amd64-03
+  become: true
+  gather_facts: true
+
+  vars:
+    storage_vg: ubuntu-vg
+    storage_lv: k3s-data
+    storage_size: 1536g
+    storage_bytes: 1649267441664
+    storage_device: /dev/ubuntu-vg/k3s-data
+    storage_mount: /var/lib/rancher/k3s
+
+  tasks:
+    - name: Verify target platform
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == "amd64-03"
+          - ansible_host == "192.168.2.63"
+          - ansible_distribution == "Ubuntu"
+
+    - name: Verify storage safety before provisioning
+      ansible.builtin.shell: |
+        set -eu
+
+        dev="{{ storage_device }}"
+        target="{{ storage_mount }}"
+        uuid=""
+
+        if [ -e "$dev" ]; then
+          test -b "$dev"
+          test "$(blockdev --getsize64 "$dev")" \
+            = "{{ storage_bytes }}"
+          test "$(blkid -s TYPE -o value "$dev")" = "ext4"
+          uuid=$(blkid -s UUID -o value "$dev")
+          test -n "$uuid"
+        fi
+
+        test ! -L "$target"
+
+        if mountpoint -q "$target"; then
+          test -n "$uuid"
+          test "$(findmnt -n -o UUID -M "$target")" = "$uuid"
+        elif [ -e "$target" ]; then
+          test -d "$target"
+          test -z "$(find "$target" -mindepth 1 -maxdepth 1 -print)"
+        fi
+
+        configured=$(findmnt --fstab -n -o SOURCE \
+          -M "$target" || true)
+
+        if [ -n "$configured" ]; then
+          test -n "$uuid"
+          test "$configured" = "UUID=$uuid"
+        fi
+
+        echo "PASS: Storage safety checks"
+      changed_when: false
+
+    - name: Allocate dedicated inference logical volume
+      community.general.lvol:
+        vg: "{{ storage_vg }}"
+        lv: "{{ storage_lv }}"
+        size: "{{ storage_size }}"
+        shrink: false
+        force: false
+        state: present
+      register: storage_allocation
+
+    - name: Initialize newly allocated filesystem
+      community.general.filesystem:
+        dev: "{{ storage_device }}"
+        fstype: ext4
+        force: false
+        state: present
+      when: storage_allocation.changed
+
+    - name: Read filesystem UUID
+      ansible.builtin.command:
+        argv:
+          - blkid
+          - -s
+          - UUID
+          - -o
+          - value
+          - "{{ storage_device }}"
+      register: storage_uuid
+      changed_when: false
+
+    - name: Verify filesystem UUID
+      ansible.builtin.assert:
+        that:
+          - storage_uuid.stdout | trim | length > 0
+
+    - name: Persist and mount local inference storage
+      ansible.posix.mount:
+        path: "{{ storage_mount }}"
+        src: "UUID={{ storage_uuid.stdout | trim }}"
+        fstype: ext4
+        opts: defaults
+        dump: "0"
+        passno: "2"
+        state: mounted
+
+    - name: Refresh systemd mount configuration
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Verify mounted storage
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --mountpoint
+          - "{{ storage_mount }}"
+          - --output
+          - SOURCE,TARGET,FSTYPE,SIZE,AVAIL
+      register: storage_result
+      changed_when: false
+
+    - name: Report mounted storage
+      ansible.builtin.debug:
+        var: storage_result.stdout_lines
+
+    - name: Verify remaining LVM capacity
+      ansible.builtin.command:
+        argv:
+          - vgs
+          - --units
+          - g
+          - "{{ storage_vg }}"
+      register: storage_reserve
+      changed_when: false
+
+    - name: Report remaining LVM capacity
+      ansible.builtin.debug:
+        var: storage_reserve.stdout_lines

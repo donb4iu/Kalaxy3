@@ -1,0 +1,59 @@
+---
+- name: Deploy isolated AMD Ollama qualification endpoint
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_become: false
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    kalaxy3_kubeconfig: "{{ playbook_dir }}/../kubeconfig-kalaxy3.yaml"
+    amd_ollama_lock: >-
+      {{ lookup('file', playbook_dir ~ '/../ollama-amd-platforms.json') | from_json }}
+  tasks:
+    - name: Require immutable AMD image and scope
+      ansible.builtin.assert:
+        that:
+          - amd_ollama_lock.image.version == '0.34.0'
+          - amd_ollama_lock.image.reference is match('^docker.io/ollama/ollama@sha256:[0-9a-f]{64}$')
+          - amd_ollama_lock.placement.target_node == 'amd64-03'
+          - amd_ollama_lock.service.namespace == 'ollama-amd'
+    - name: Inspect AMD node
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ kalaxy3_kubeconfig }}"
+        api_version: v1
+        kind: Node
+        name: amd64-03
+      register: amd_node
+    - name: Require qualified device resource
+      ansible.builtin.assert:
+        that:
+          - amd_node.resources | length == 1
+          - amd_node.resources[0].status.allocatable['amd.com/gpu'] | int == 1
+          - amd_node.resources[0].metadata.labels['kalaxy3.io/gpu-model'] == 'radeon-8060s'
+          - amd_node.resources[0].status.nodeInfo.kubeletVersion == 'v1.36.2+k3s1'
+          - (amd_node.resources[0].status.conditions | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 1
+    - name: Render additive resources
+      ansible.builtin.set_fact:
+        amd_objects: >-
+          {{ lookup('template', playbook_dir ~ '/../manifests/ollama-amd.yml.j2') | from_yaml_all | list }}
+    - name: Require exact resource scope
+      ansible.builtin.assert:
+        that:
+          - amd_objects | length == 4
+          - amd_objects[0].kind == 'Namespace'
+          - amd_objects[0].metadata.name == 'ollama-amd'
+          - (amd_objects[1:] | map(attribute='metadata.namespace') | unique | list) == ['ollama-amd']
+          - (amd_objects[1:] | map(attribute='kind') | list) == ['PersistentVolumeClaim', 'Deployment', 'Service']
+    - name: Apply AMD namespace
+      kubernetes.core.k8s:
+        kubeconfig: "{{ kalaxy3_kubeconfig }}"
+        state: present
+        apply: true
+        definition: "{{ amd_objects[0] }}"
+    - name: Apply isolated AMD resources
+      kubernetes.core.k8s:
+        kubeconfig: "{{ kalaxy3_kubeconfig }}"
+        state: present
+        apply: true
+        definition: "{{ amd_objects[1:] }}"

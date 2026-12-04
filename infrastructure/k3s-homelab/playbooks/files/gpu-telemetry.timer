@@ -1,0 +1,11 @@
+[Unit]
+Description=Sample Kalaxy3 GPU telemetry every 30 seconds
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30s
+AccuracySec=1s
+Unit=kalaxy3-gpu-telemetry.service
+
+[Install]
+WantedBy=timers.target

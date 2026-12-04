@@ -13,9 +13,9 @@ import yaml
 
 EXPECTED_UID = "kalaxy3-operations"
 EXPECTED_TITLE = "Kalaxy3 Operations"
-EXPECTED_PANEL_IDS = set(range(1, 21))
+EXPECTED_PANEL_IDS = set(range(1, 21)) | set(range(501, 513))
 EXPECTED_DATASOURCES = {"prometheus", "loki"}
-PENDING_FAMILIES = {"longhorn", "kubecost"}
+ACTIVE_FAMILIES = {"longhorn", "kubecost"}
 
 
 def require(condition: bool, message: str) -> None:
@@ -84,11 +84,11 @@ def validate_contract(contract: Mapping[str, Any]) -> None:
     require(ids == EXPECTED_PANEL_IDS, f"Contract panel IDs: {ids}")
     for panel in panels:
         query_metric_coverage(panel)
-        if panel.get("family") in PENDING_FAMILIES:
+        if panel.get("family") in ACTIVE_FAMILIES:
             require(
                 panel.get("validation_stage")
-                == "syntax-only-before-activation",
-                "Pending panel validation stage mismatch",
+                == "live-result-required",
+                "Active panel validation stage mismatch",
             )
 
 
@@ -145,8 +145,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     args = parser.parse_args(arguments)
     validate(args.contract, args.manifest)
     print("PASS dashboard identity and sidecar ConfigMap")
-    print("PASS 20 panel queries match the repository contract")
-    print("PASS Longhorn and Kubecost remain pre-activation panels")
+    print("PASS 32 panel queries match the repository contract")
+    print("PASS Longhorn and Kubecost require live results")
     print("Kalaxy3 Grafana operations dashboard validation: PASS")
     return 0
 

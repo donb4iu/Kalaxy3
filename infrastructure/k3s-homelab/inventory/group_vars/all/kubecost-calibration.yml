@@ -7,6 +7,7 @@ kubecost_priced_nodes:
   - arm64-05
   - amd64-01
   - amd64-02
+  - amd64-03
 
 kubecost_calibration:
   electricity_rate_usd_per_kwh: 0.16

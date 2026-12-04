@@ -1,0 +1,12 @@
+[Unit]
+Description=Kalaxy3 GPU telemetry sample
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/kalaxy3/gpu-telemetry.py
+TimeoutStartSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kalaxy3/gpu-metrics

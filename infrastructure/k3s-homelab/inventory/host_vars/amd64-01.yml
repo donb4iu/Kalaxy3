@@ -22,7 +22,7 @@ kalaxy3_cost:
     measured: false
   gpu:
     enabled: true
-    kubernetes_schedulable: false
+    kubernetes_schedulable: true
     vendor: nvidia
     model: rtx-3090
     memory_gib: 24

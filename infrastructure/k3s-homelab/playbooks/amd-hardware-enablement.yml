@@ -1,0 +1,84 @@
+---
+- name: Qualify AMD Strix Halo hardware enablement
+  hosts: amd64-03
+  become: true
+  gather_facts: true
+  serial: 1
+
+  vars:
+    expected_kernel: "7.0.0-44-generic"
+    hwe_package: "linux-generic-hwe-24.04"
+    hwe_version: "7.0.0-44.44~24.04.1"
+
+  tasks:
+    - name: Verify target platform
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == "amd64-03"
+          - ansible_architecture == "x86_64"
+          - ansible_distribution == "Ubuntu"
+          - ansible_distribution_version == "24.04"
+
+    - name: Install qualification kernel and firmware
+      ansible.builtin.apt:
+        name:
+          - "{{ hwe_package }}={{ hwe_version }}"
+          - linux-firmware
+        state: present
+      register: hardware_packages
+
+    - name: Boot qualification kernel
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+        post_reboot_delay: 15
+      when:
+        - hardware_packages.changed or
+          ansible_kernel != expected_kernel
+
+    - name: Refresh system facts
+      ansible.builtin.setup:
+
+    - name: Verify running kernel
+      ansible.builtin.assert:
+        that:
+          - ansible_kernel == expected_kernel
+
+    - name: Discover GPU driver binding
+      ansible.builtin.command:
+        argv:
+          - lspci
+          - -nnk
+          - -d
+          - "1002:1586"
+      register: gpu_pci
+      changed_when: false
+
+    - name: Report GPU driver binding
+      ansible.builtin.debug:
+        var: gpu_pci.stdout_lines
+
+    - name: Verify AMD GPU driver binding
+      ansible.builtin.assert:
+        that:
+          - "'Kernel driver in use: amdgpu' in gpu_pci.stdout"
+
+    - name: Discover GPU compute devices
+      ansible.builtin.shell: |
+        ls -l /dev/kfd /dev/dri/renderD*
+      register: gpu_devices
+      changed_when: false
+
+    - name: Report GPU compute devices
+      ansible.builtin.debug:
+        var: gpu_devices.stdout_lines
+
+    - name: Discover available GPU memory
+      ansible.builtin.shell: |
+        grep -H . \
+          /sys/class/drm/card*/device/mem_info_vram_total
+      register: gpu_memory
+      changed_when: false
+
+    - name: Report GPU memory
+      ansible.builtin.debug:
+        var: gpu_memory.stdout_lines

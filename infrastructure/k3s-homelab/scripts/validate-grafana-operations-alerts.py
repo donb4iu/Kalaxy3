@@ -14,7 +14,7 @@ import yaml
 
 EXPECTED_RECORDS: Mapping[str, Mapping[str, str]] = {
     "kalaxy3:fluent_bit_coverage_ratio": {
-        "expr": 'sum(up{job="fluent-bit-collector"}) / 7',
+        "expr": '(sum(up{job="fluent-bit-collector"}) or vector(0)) / count(max by (node) (kube_node_info{job="kube-state-metrics"}))',
         "component": "logging",
         "slo": "fluent-bit-coverage",
         "objective": "1",

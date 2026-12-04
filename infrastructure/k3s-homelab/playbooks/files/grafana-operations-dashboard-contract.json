@@ -119,7 +119,7 @@
       "family": "cluster",
       "id": 1,
       "kind": "stat",
-      "query": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+      "query": "sum(max by (node) (kube_node_status_condition{job=\"kube-state-metrics\",condition=\"Ready\",status=\"true\"}))",
       "required_metrics": [
         "kube_node_status_condition"
       ],
@@ -131,7 +131,7 @@
       "family": "cluster",
       "id": 2,
       "kind": "stat",
-      "query": "count(kube_node_info)",
+      "query": "count(max by (node) (kube_node_info{job=\"kube-state-metrics\"}))",
       "required_metrics": [
         "kube_node_info"
       ],
@@ -167,7 +167,7 @@
       "family": "fluent_bit",
       "id": 5,
       "kind": "stat",
-      "query": "count(up{job=~\".*fluent.*bit.*\"} == 1)",
+      "query": "sum(up{job=\"fluent-bit-collector\"}) or vector(0)",
       "required_metrics": [
         "up"
       ],
@@ -280,7 +280,7 @@
         "longhorn_node_storage_capacity_bytes"
       ],
       "title": "Longhorn Storage Utilization",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -292,7 +292,7 @@
         "longhorn_volume_actual_size_bytes"
       ],
       "title": "Longhorn Volume Actual Size",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -304,7 +304,7 @@
         "longhorn_volume_write_throughput"
       ],
       "title": "Longhorn Volume Write Throughput",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -316,7 +316,7 @@
         "node_total_hourly_cost"
       ],
       "title": "Kubecost Node Hourly Cost",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -328,7 +328,7 @@
         "kubecost_cluster_management_cost"
       ],
       "title": "Kubecost Management Hourly Cost",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -340,7 +340,7 @@
         "container_cpu_allocation"
       ],
       "title": "Kubecost CPU Allocation",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
     },
     {
       "datasource_uid": "prometheus",
@@ -352,7 +352,157 @@
         "container_memory_allocation_bytes"
       ],
       "title": "Kubecost Memory Allocation",
-      "validation_stage": "syntax-only-before-activation"
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 501,
+      "title": "Cluster Logical CPU Capacity",
+      "query": "sum(max by (node) (kube_node_status_capacity{job=\"kube-state-metrics\",resource=\"cpu\"}))",
+      "required_metrics": [
+        "kube_node_status_capacity"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 502,
+      "title": "Cluster OS-visible Memory Capacity",
+      "query": "sum(max by (node) (kube_node_status_capacity{job=\"kube-state-metrics\",resource=\"memory\"}))",
+      "required_metrics": [
+        "kube_node_status_capacity"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 503,
+      "title": "Allocatable NVIDIA GPU Devices",
+      "query": "sum(max by (node) (kube_node_status_allocatable{job=\"kube-state-metrics\",resource=\"nvidia_com_gpu\"})) or vector(0)",
+      "required_metrics": [
+        "kube_node_status_allocatable"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 504,
+      "title": "Allocatable AMD GPU Devices",
+      "query": "sum(max by (node) (kube_node_status_allocatable{job=\"kube-state-metrics\",resource=\"amd_com_gpu\"})) or vector(0)",
+      "required_metrics": [
+        "kube_node_status_allocatable"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 505,
+      "title": "Dedicated K3s Filesystem Capacity",
+      "query": "node_filesystem_size_bytes{job=\"node-exporter\",mountpoint=\"/var/lib/rancher/k3s\"}",
+      "required_metrics": [
+        "node_filesystem_size_bytes"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 506,
+      "title": "Dedicated K3s Filesystem Available",
+      "query": "node_filesystem_avail_bytes{job=\"node-exporter\",mountpoint=\"/var/lib/rancher/k3s\"}",
+      "required_metrics": [
+        "node_filesystem_avail_bytes"
+      ],
+      "family": "resource_capacity",
+      "kind": "stat",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 507,
+      "title": "GPU Memory Capacity by Device",
+      "query": "kalaxy3_gpu_memory_total_bytes{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_memory_total_bytes",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 508,
+      "title": "GPU Memory Used by Device",
+      "query": "kalaxy3_gpu_memory_used_bytes{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_memory_used_bytes",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 509,
+      "title": "GPU Compute Utilization",
+      "query": "kalaxy3_gpu_utilization_ratio{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_utilization_ratio",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 510,
+      "title": "GPU Temperature",
+      "query": "kalaxy3_gpu_temperature_celsius{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_temperature_celsius",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 511,
+      "title": "GPU Reported Power",
+      "query": "kalaxy3_gpu_power_watts{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_power_watts",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
+    },
+    {
+      "id": 512,
+      "title": "GPU Graphics Clock",
+      "query": "kalaxy3_gpu_clock_hertz{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+      "required_metrics": [
+        "kalaxy3_gpu_clock_hertz",
+        "kalaxy3_gpu_sample_timestamp_seconds"
+      ],
+      "family": "gpu",
+      "kind": "timeseries",
+      "datasource_uid": "prometheus",
+      "validation_stage": "live-result-required"
     }
   ],
   "schema_version": "1.0",

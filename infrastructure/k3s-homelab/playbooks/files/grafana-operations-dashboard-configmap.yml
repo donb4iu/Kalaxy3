@@ -1,15 +1,14 @@
----
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: kalaxy3-grafana-operations-dashboard
   namespace: observability
   labels:
-    grafana_dashboard: "1"
+    grafana_dashboard: '1'
     kalaxy3.io/component: grafana-operations
     kalaxy3.io/stage: staged
 data:
-  kalaxy3-operations.json: |-
+  kalaxy3-operations.json: |
     {
       "annotations": {
         "list": []
@@ -91,7 +90,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "sum(kube_node_status_condition{condition=\"Ready\",status=\"true\"})",
+              "expr": "sum(max by (node) (kube_node_status_condition{job=\"kube-state-metrics\",condition=\"Ready\",status=\"true\"}))",
               "legendFormat": "",
               "range": true,
               "refId": "A"
@@ -157,7 +156,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "count(kube_node_info)",
+              "expr": "count(max by (node) (kube_node_info{job=\"kube-state-metrics\"}))",
               "legendFormat": "",
               "range": true,
               "refId": "A"
@@ -355,7 +354,7 @@ data:
                 "uid": "prometheus"
               },
               "editorMode": "code",
-              "expr": "count(up{job=~\".*fluent.*bit.*\"} == 1)",
+              "expr": "sum(up{job=\"fluent-bit-collector\"}) or vector(0)",
               "legendFormat": "",
               "range": true,
               "refId": "A"
@@ -920,7 +919,7 @@ data:
           },
           "id": 105,
           "panels": [],
-          "title": "Longhorn \u2014 Pending Scrape Activation",
+          "title": "Longhorn",
           "type": "row"
         },
         {
@@ -1127,7 +1126,7 @@ data:
           },
           "id": 106,
           "panels": [],
-          "title": "Kubecost \u2014 Pending Scrape Activation",
+          "title": "Kubecost",
           "type": "row"
         },
         {
@@ -1389,6 +1388,588 @@ data:
           ],
           "title": "Kubecost Memory Allocation",
           "type": "timeseries"
+        },
+        {
+          "id": 501,
+          "title": "Cluster Logical CPU Capacity",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 48,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(max by (node) (kube_node_status_capacity{job=\"kube-state-metrics\",resource=\"cpu\"}))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "__auto"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 502,
+          "title": "Cluster OS-visible Memory Capacity",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 48,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(max by (node) (kube_node_status_capacity{job=\"kube-state-metrics\",resource=\"memory\"}))",
+              "instant": true,
+              "range": false,
+              "legendFormat": "__auto"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 503,
+          "title": "Allocatable NVIDIA GPU Devices",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 48,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(max by (node) (kube_node_status_allocatable{job=\"kube-state-metrics\",resource=\"nvidia_com_gpu\"})) or vector(0)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "__auto"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 504,
+          "title": "Allocatable AMD GPU Devices",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 18,
+            "y": 48,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum(max by (node) (kube_node_status_allocatable{job=\"kube-state-metrics\",resource=\"amd_com_gpu\"})) or vector(0)",
+              "instant": true,
+              "range": false,
+              "legendFormat": "__auto"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 505,
+          "title": "Dedicated K3s Filesystem Capacity",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 53,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "node_filesystem_size_bytes{job=\"node-exporter\",mountpoint=\"/var/lib/rancher/k3s\"}",
+              "instant": true,
+              "range": false,
+              "legendFormat": "{{instance}}"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 506,
+          "title": "Dedicated K3s Filesystem Available",
+          "type": "stat",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 53,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "node_filesystem_avail_bytes{job=\"node-exporter\",mountpoint=\"/var/lib/rancher/k3s\"}",
+              "instant": true,
+              "range": false,
+              "legendFormat": "{{instance}}"
+            }
+          ],
+          "options": {
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "auto",
+            "orientation": "auto"
+          }
+        },
+        {
+          "id": 507,
+          "title": "GPU Memory Capacity by Device",
+          "type": "timeseries",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 58,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_memory_total_bytes{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 508,
+          "title": "GPU Memory Used by Device",
+          "type": "timeseries",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 58,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_memory_used_bytes{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 509,
+          "title": "GPU Compute Utilization",
+          "type": "timeseries",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 66,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_utilization_ratio{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 510,
+          "title": "GPU Temperature",
+          "type": "timeseries",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 66,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "celsius",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_temperature_celsius{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 511,
+          "title": "GPU Reported Power",
+          "type": "timeseries",
+          "description": "NVIDIA reports discrete board power; AMD reports its driver sensor scope. These readings are not total host power.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 74,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "watt",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_power_watts{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}} · {{power_scope}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "id": 512,
+          "title": "GPU Graphics Clock",
+          "type": "timeseries",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 74,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "hertz",
+              "custom": {
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "kalaxy3_gpu_clock_hertz{job=\"node-exporter\"} and on(node,vendor,model,device) ((time() - kalaxy3_gpu_sample_timestamp_seconds{job=\"node-exporter\"}) < 120)",
+              "instant": false,
+              "range": true,
+              "legendFormat": "{{node}} · {{model}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
         }
       ],
       "refresh": "30s",
