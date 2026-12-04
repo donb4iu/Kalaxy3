@@ -136,6 +136,8 @@ jobs:
   doc:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name == 'push'
     needs: mkdocs-validation
+    permissions:
+      contents: read
     env:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
@@ -147,6 +149,8 @@ jobs:
       id: Detected_push
       with:
         fetch-depth: 0
+        ref: ${{ github.sha }}
+        persist-credentials: false
 
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -157,24 +161,19 @@ jobs:
       id: Generating_webpages_from_commit
       run: make docs-mkdocs-generate
 
-    - name: Commit generated documentation to Kalaxy3
+    - name: Verify exact publication source and current main
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
-        git config --local user.email "dbuddenbaum@gmail.com"
-        git config --local user.name "donb4iu"
-
-        git add docs
-
-        if git diff --cached --quiet; then
-          echo "No generated documentation changes."
-        else
-          git commit -m "Generate Kalaxy3 MkDocs Material documentation [skip ci]"
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        current_main=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" \
+          --jq '.object.sha')
+        if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+          echo "::error::Source is no longer current main; publish the latest main run."
+          exit 1
         fi
-
-        # Documentation is already committed. Discard any unintended
-        # tracked working-tree changes left by the build.
-        git restore --worktree .
-        git pull --rebase origin main
-        git push origin HEAD:main
+        echo "Validated publication source: $GITHUB_SHA"
 
     - name: Publish webpages to donb4iu.github.io
       uses: cpina/github-action-push-to-another-repository@main
@@ -187,7 +186,7 @@ jobs:
         destination-github-username: "donb4iu"
         destination-repository-name: "donb4iu.github.io"
         target-branch: "main"
-        commit-message: "MkDocs Material webpage commit from Kalaxy3"
+        commit-message: "MkDocs Material from Kalaxy3 ${{ github.sha }} (run ${{ github.run_id }})"
         user-email: "dbuddenbaum@gmail.com"
         user-name: "donb4iu"
 
