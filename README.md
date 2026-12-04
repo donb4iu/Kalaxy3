@@ -20,7 +20,13 @@ make docs-mkdocs-generate
 ```
 
 Generated files under `docs/` are workflow-owned publication output and should
-not be edited manually.
+not be edited manually. The documentation publication job generates and validates
+this directory in its checkout, then publishes the exact output to the existing
+`donb4iu.github.io` Git repository. Its destination commit identifies the source
+revision and workflow run. It does not write to protected Kalaxy3 `main`.
+Previously tracked generated files in Kalaxy3 are historical snapshots, not the
+current published site. Canonical Markdown and workflow changes continue through
+reviewed Kalaxy3 pull requests.
 
 ## SAGE change discovery
 
