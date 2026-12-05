@@ -12,14 +12,15 @@ with curated or inferred metadata and an explicit migration state.
 | Classification | Count |
 |---|---:|
 | legacy-evidence | 18 |
-| sage-current | 23 |
+| sage-current | 24 |
 | sage-legacy | 3 |
-| **Total** | **44** |
+| **Total** | **45** |
 
 ## Start here
 
 | Section | Record | Summary | Class | Status | Valid as of |
 |---|---|---|---|---|---|
+| operations | [Documentation access architecture and historical nginx endpoint](../operations/kalaxy3-documentation-access-architecture-reconciliation-evidence.md) | Records why Kalaxy2 used a local MetalLB nginx documentation endpoint, its observed absence in the Kalaxy3 rebuild, and current GitHub Pages and protected SAGE delivery, with runtime provenance and unresolved historical details. | sage-current | draft | 2026-12-04 |
 | installation | [AMD Strix Halo worker and 70B inference](../installation/amd64-03-strix-halo-worker-admission.md) | Eight-node worker admission, three-GPU telemetry parity, and isolated 70B ROCm inference with 65,536-token context allocation. Arithmetic, cost reconciliation and cold rebuild remain open. | sage-current | implemented | 2026-12-03 |
 | architecture | [architectural convergence — checkpoint (2026-10-13)](../architecture/sage-architectural-convergence-evidence-20261013.md) | Status: Historical architectural/causal evidence for independent audit and reconciliation; not a newly authorized objective, replacement strategy, acceptance gate, or claim of completed deployment. | legacy-evidence | historical | 2026-10-13 |
 | verification | [Validate GPT-OSS shared inference runtime](../verification/gpt-oss-shared-inference-runtime-validation.md) | Validates the governed GPT-OSS shared-inference runtime after two fail-closed controller corrections, including Longhorn-to-NFS-SSD model migration, exact model persistence, GPU execution, OpenWebUI health, and retained rollback storage. | sage-current | validated | 2026-09-19 |
@@ -31,7 +32,6 @@ with curated or inferred metadata and an explicit migration state.
 | operations | [Grafana operations dashboard and alerting](../operations/kalaxy3-grafana-operations-dashboard-alerting-evidence.md) | Validates repository-owned Grafana telemetry, a 20-panel operations dashboard, two actionable Prometheus alerts, their live acceptance, failure recovery, and SAGE evidence capture. | sage-current | validated | 2026-08-02 |
 | governance | [Validate PR #5 source-only guardrails](../governance/kalaxy3-actionable-guardrail-ci-portability-evidence.md) | Documents the three post-publication CI repairs that separated repository authority from runtime prerequisites and made PR 5 source-only guardrails pass without weakening operator-runtime validation. | sage-current | validated | 2026-07-31 |
 | governance | [Recover guardrails and validate active logging](../governance/kalaxy3-actionable-guardrail-recovery-evidence.md) | Documents the reusable SAGE actionable-failure framework, centralized-logging lifecycle recovery, vault-tolerant metadata handling, and live seven-node Loki validation. | sage-current | validated | 2026-07-31 |
-| governance | [SAGE metrics pilot closeout](../governance/kalaxy3-sage-metrics-pilot-closeout-evidence.md) | Validates the metrics-pilot post-session review, recurring helper-runtime lesson, populated action-registry controls, and registration of the resulting improvement action. | sage-current | validated | 2026-07-31 |
 
 ## Browse
 
