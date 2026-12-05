@@ -1,5 +1,18 @@
 # Kalaxy3 K3s Architecture
 
+## Documentation access — current architecture and historical context
+
+**Evidence as of December 4, 2026.** Kalaxy3 was a rebuild, not an in-place migration of a running Kalaxy2 cluster. The Architect confirmed that Kalaxy2's dedicated MetalLB-backed nginx service provided local documentation access before Cloudflare was available. The service is absent from the observed Kalaxy3 inventory; it was probably not rebuilt, but no explicit retirement decision or contemporaneous migration baseline has been recovered. Older references to that local access mechanism are historical, not current deployment instructions. The old `kalaxy3.io` name did not resolve from the MacBook Pro on December 4; the original address and mapping remain unverified. No requirement to recreate that endpoint has been established.
+
+Current documentation delivery uses two paths from canonical Markdown and MkDocs:
+
+- Public static publication: [GitHub Pages](https://donb4iu.github.io/docs/Kalaxy3/).
+- Protected SAGE experience: [sage.donb4iu.com](https://sage.donb4iu.com/) through Cloudflare Access and Tunnel, shared Traefik ingress (`192.168.2.20`), and `documentation/sage-experience` (ClusterIP `10.43.3.126:80`). Two nginx replicas were Ready on `amd64-01` and `amd64-03`; no dedicated documentation LoadBalancer or `kalaxy3.io` standard Ingress was observed.
+
+PR #66 corrected the protected-main publication workflow; PR #67 resolved the existing overlapping ConfigMap mount failure. The deployed image remains the immutable artifact promoted by workflow #380 from stage #377, not a rebuild of PR #67. The operator verified access to a protected standards page. Current GitHub Pages content freshness and independent editorial review remain outstanding.
+
+See [documentation access architecture reconciliation evidence](../../operations/kalaxy3-documentation-access-architecture-reconciliation-evidence.md) for the historical clarification, runtime evidence, source revisions and limitations. This subsection supersedes older local documentation access instructions for the observed Kalaxy3 cluster; it does not establish the freshness of the rest of this architecture page.
+
 ## Initial topology
 
 ```text
