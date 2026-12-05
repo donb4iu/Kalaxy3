@@ -62,6 +62,35 @@ def validate_stage_receipt(path: Path) -> Mapping[str, Any]:
     return receipt
 
 
+def _validate_deployment_binding(
+    manifest: Mapping[str, Any], repository: str, binding: Mapping[str, Any]
+) -> None:
+    """Keep signer registry publication distinct from deployment authority.
+
+    Args:
+        manifest: Promotion environment manifest.
+        repository: Validated registry repository.
+        binding: Declared deployment authority boundary.
+    """
+    signer_id = "kalaxy3-home-sage-signing-controller"
+    signer_repo = "docker.io/donb4iu/sage-audit-signing"
+    is_signer_id = manifest.get("environment_id") == signer_id
+    is_signer_repo = repository == signer_repo
+    if is_signer_id or is_signer_repo:
+        if not (is_signer_id and is_signer_repo):
+            raise WorkflowError("signer environment and repository must agree")
+        if binding != {
+            "kind": "publication-only", "deployment_authorized": False
+        } or binding.get("deployment_authorized") is not False:
+            raise WorkflowError("signer promotion must be publication-only")
+        return
+    if (
+        binding.get("kind") != "ansible-kubernetes-image"
+        or binding.get("receipt_variable") != "sage_promotion_receipt_file"
+    ):
+        raise WorkflowError("deployment binding contract is unsupported")
+
+
 def validate_environment_manifest(path: Path) -> Mapping[str, Any]:
     value = _load_json(path, "promotion environment manifest")
     expected_top = {"schema_version", "record_type", "environment_id", "artifact_target", "deployment_binding", "executor_contract", "authority"}
@@ -81,8 +110,7 @@ def validate_environment_manifest(path: Path) -> Mapping[str, Any]:
         raise WorkflowError("publication tag prefix is invalid")
     if target.get("transport") != "docker":
         raise WorkflowError("promotion environment transport must be docker")
-    if binding.get("kind") != "ansible-kubernetes-image" or binding.get("receipt_variable") != "sage_promotion_receipt_file":
-        raise WorkflowError("deployment binding contract is unsupported")
+    _validate_deployment_binding(value, repository, binding)
     expected_executor_fields = {"required_capabilities", "identity_is_provenance_only"}
     if set(executor) != expected_executor_fields:
         raise WorkflowError(
