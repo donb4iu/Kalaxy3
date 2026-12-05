@@ -133,6 +133,41 @@
         ansible_become: false
       changed_when: false
 
+    - name: Discover existing documentation namespace
+      ansible.builtin.command:
+        argv: [k3s, kubectl, get, namespace, documentation, --ignore-not-found, -o, name]
+      register: sage_documentation_namespace
+      changed_when: false
+
+    - name: Discover existing published projection ConfigMaps without reading contents
+      when: sage_documentation_namespace.stdout | length > 0
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - documentation
+          - get
+          - configmap
+          - sage-architecture-helper-page
+          - sage-git-observability-page
+          - --ignore-not-found
+          - -o
+          - name
+      register: sage_existing_projections
+      changed_when: false
+
+    - name: Preserve existing projections on image-only refresh
+      ansible.builtin.set_fact:
+        sage_mount_architecture_helper: >-
+          {{ sage_architecture_helper_artifact_dir is defined or
+             'configmap/sage-architecture-helper-page' in
+             (sage_existing_projections.stdout_lines | default([])) }}
+        sage_mount_git_observability: >-
+          {{ sage_git_observability_artifact_dir is defined or
+             'configmap/sage-git-observability-page' in
+             (sage_existing_projections.stdout_lines | default([])) }}
+
     - name: Validate connector secret authority for full deployment
       when: sage_e2e_projection_scope == 'full'
       block:
@@ -295,18 +330,100 @@
                   - --timeout=180s
               changed_when: false
 
-        - name: Apply SAGE experience
+        - name: Apply SAGE experience resources from bounded render
+          ansible.builtin.slurp:
+            src: "{{ sage_e2e_render_dir }}/sage-experience.yaml"
+          register: sage_experience_render
+          no_log: true
+          changed_when: false
+
+        - name: Parse rendered experience resources
+          ansible.builtin.set_fact:
+            sage_experience_resources: >-
+              {{ sage_experience_render.content | b64decode | from_yaml_all | list }}
+          no_log: true
+
+        - name: Apply experience ConfigMaps, Service and Ingress
+          ansible.builtin.command:
+            argv: [k3s, kubectl, apply, -f, '-']
+            stdin: "{{ item | to_json }}"
+          loop: "{{ sage_experience_resources | rejectattr('kind', 'equalto', 'Deployment') | list }}"
+          loop_control:
+            label: "{{ item.kind }}/{{ item.metadata.name }}"
+          register: experience_apply
+          no_log: true
+          changed_when: >-
+            'configured' in experience_apply.stdout or 'created' in experience_apply.stdout
+
+        - name: Select the rendered Deployment
+          ansible.builtin.set_fact:
+            sage_desired_deployment: >-
+              {{ sage_experience_resources | selectattr('kind', 'equalto', 'Deployment') | first }}
+
+        - name: Read existing experience Deployment for bounded reconciliation
           ansible.builtin.command:
             argv:
               - k3s
               - kubectl
-              - apply
-              - -f
-              - "{{ sage_e2e_render_dir }}/sage-experience.yaml"
-          register: experience_apply
-          changed_when: >-
-            'configured' in experience_apply.stdout
-            or 'created' in experience_apply.stdout
+              - -n
+              - documentation
+              - get
+              - deployment
+              - sage-experience
+              - --ignore-not-found
+              - -o
+              - json
+          register: sage_existing_deployment
+          changed_when: false
+
+        - name: Create experience Deployment on first installation
+          when: sage_existing_deployment.stdout | length == 0
+          ansible.builtin.command:
+            argv: [k3s, kubectl, apply, -f, '-']
+            stdin: "{{ sage_desired_deployment | to_json }}"
+          changed_when: true
+
+        - name: Reconcile existing experience Deployment without retaining stale mount lists
+          when: sage_existing_deployment.stdout | length > 0
+          block:
+            - name: Parse live experience Deployment
+              ansible.builtin.set_fact:
+                sage_live_deployment: "{{ sage_existing_deployment.stdout | from_json }}"
+
+            - name: Require bounded nginx workload before replacing owned lists
+              ansible.builtin.assert:
+                that:
+                  - >-
+                    (sage_live_deployment.spec.template.spec.containers
+                    | map(attribute='name') | list) == ['nginx']
+                  - >-
+                    (sage_live_deployment.spec.template.spec.volumes | default([])
+                    | map(attribute='name') | difference(['landing', 'architecture-helper', 'git-observability'])
+                    | length) == 0
+                  - sage_live_deployment.spec.template.spec.initContainers | default([]) | length == 0
+                fail_msg: Unexpected workload composition; refusing to replace unowned lists.
+
+            - name: Atomically reconcile declared Deployment spec using JSON merge patch
+              ansible.builtin.command:
+                argv:
+                  - k3s
+                  - kubectl
+                  - -n
+                  - documentation
+                  - patch
+                  - deployment
+                  - sage-experience
+                  - --type=merge
+                  - --patch-file=/dev/stdin
+                stdin: >-
+                  {{ {'metadata': {'resourceVersion': sage_live_deployment.metadata.resourceVersion},
+                      'spec': sage_desired_deployment.spec | combine(
+                        {'template': {'spec': {'containers': [
+                          sage_live_deployment.spec.template.spec.containers[0] | combine(
+                            sage_desired_deployment.spec.template.spec.containers[0], recursive=true)]}}},
+                        recursive=true)} | to_json }}
+              register: experience_patch
+              changed_when: "'no change' not in experience_patch.stdout"
 
         - name: Wait for SAGE experience rollout
           ansible.builtin.command:

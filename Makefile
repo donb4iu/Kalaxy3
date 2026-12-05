@@ -655,6 +655,7 @@ sage-e2e-zero-trust-source-guardrail:
 	$(MAKE) -C $(SAGE_E2E_INFRA_DIR) deployment-guardrail
 
 sage-e2e-zero-trust-controller-guardrail: sage-e2e-zero-trust-source-guardrail
+	$(SAGE_E2E_INFRA_DIR)/.venv/bin/python scripts/sage/sage-experience-projection-self-test.py
 	$(MAKE) -C $(SAGE_E2E_INFRA_DIR) cluster-guardrails
 	cd $(SAGE_E2E_INFRA_DIR) && .venv/bin/ansible-playbook cloudflare/deploy-sage-e2e.yml --syntax-check
 	cd $(SAGE_E2E_INFRA_DIR) && .venv/bin/ansible-playbook cloudflare/validate-sage-e2e.yml --syntax-check

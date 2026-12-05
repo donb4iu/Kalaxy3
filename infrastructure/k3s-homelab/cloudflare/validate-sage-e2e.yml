@@ -121,6 +121,82 @@
           - sage_experience_object.spec.template.spec.containers[0].image == sage_expected_image_ref
         fail_msg: "Live SAGE experience image does not match the verified promotion receipt."
 
+    - name: Discover published projection ConfigMaps without reading contents
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - documentation
+          - get
+          - configmap
+          - sage-architecture-helper-page
+          - sage-git-observability-page
+          - --ignore-not-found
+          - -o
+          - name
+      register: sage_published_projections
+      changed_when: false
+
+    - name: Inspect experience projection mount and sources
+      ansible.builtin.set_fact:
+        sage_projection_mounts: >-
+          {{ sage_experience_object.spec.template.spec.containers[0].volumeMounts
+             | selectattr('mountPath', 'match', '^/usr/share/nginx/html/architecture-helper(/|$)') | list }}
+        sage_projection_volumes: >-
+          {{ sage_experience_object.spec.template.spec.volumes
+             | selectattr('name', 'equalto', 'architecture-helper') | list }}
+        sage_projection_names: >-
+          {{ sage_published_projections.stdout_lines | map('regex_replace', '^configmap/', '') | list }}
+
+    - name: Require exact projection volume coverage and no standalone Git volume
+      ansible.builtin.assert:
+        that:
+          - sage_projection_volumes | length == (1 if sage_projection_names | length > 0 else 0)
+          - >-
+            (sage_experience_object.spec.template.spec.volumes
+            | selectattr('name', 'equalto', 'git-observability') | list | length) == 0
+          - >-
+            (sage_projection_mounts | rejectattr('name', 'equalto', 'architecture-helper') | list | length) == 0
+          - >-
+            (sage_projection_mounts | rejectattr('readOnly', 'equalto', true) | list | length) == 0
+
+    - name: Require exact projected ConfigMap sources when present
+      when: sage_projection_names | length > 0
+      ansible.builtin.assert:
+        that:
+          - >-
+            (sage_projection_volumes[0].projected.sources | map(attribute='configMap.name') | sort | list)
+            == (sage_projection_names | sort | list)
+
+    - name: Require a single directory mount when Architecture Helper is present
+      when: "'sage-architecture-helper-page' in sage_projection_names"
+      ansible.builtin.assert:
+        that:
+          - sage_projection_mounts | length == 1
+          - sage_projection_mounts[0].mountPath == '/usr/share/nginx/html/architecture-helper'
+          - sage_projection_mounts[0].subPath is not defined
+
+    - name: Require only file mounts for Git-only projection
+      when:
+        - "'sage-architecture-helper-page' not in sage_projection_names"
+        - "'sage-git-observability-page' in sage_projection_names"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (sage_projection_mounts | map(attribute='mountPath') | sort | list) ==
+            ['/usr/share/nginx/html/architecture-helper/git-activity.html',
+             '/usr/share/nginx/html/architecture-helper/git-observations.json']
+          - >-
+            (sage_projection_mounts | map(attribute='subPath') | sort | list) ==
+            ['git-activity.html', 'git-observations.json']
+
+    - name: Require no projection mounts when no ConfigMap exists
+      when: sage_projection_names | length == 0
+      ansible.builtin.assert:
+        that:
+          - sage_projection_mounts | length == 0
+
     - name: Verify optional Architecture Helper mount and bound manifest
       when: sage_architecture_helper_expected_sha256 is defined
       ansible.builtin.assert:
@@ -130,13 +206,8 @@
             sage_experience_object.spec.template.metadata.annotations['sage.kalaxy3/helper-manifest-sha256']
             == sage_architecture_helper_expected_sha256
           - >-
-            (sage_experience_object.spec.template.spec.containers[0].volumeMounts
-            | selectattr('mountPath', 'equalto', '/usr/share/nginx/html/architecture-helper')
-            | list | length) == 1
-          - >-
-            (sage_experience_object.spec.template.spec.volumes
-            | selectattr('name', 'equalto', 'architecture-helper')
-            | list | length) == 1
+            'sage-architecture-helper-page' in
+            (sage_projection_volumes[0].projected.sources | map(attribute='configMap.name') | list)
 
     - name: Verify optional Git observability mount and source digest
       when: sage_git_observability_expected_sha256 is defined
@@ -147,13 +218,8 @@
             sage_experience_object.spec.template.metadata.annotations['sage.kalaxy3/git-observations-sha256']
             == sage_git_observability_expected_sha256
           - >-
-            (sage_experience_object.spec.template.spec.containers[0].volumeMounts
-            | selectattr('name', 'equalto', 'git-observability')
-            | list | length) == 2
-          - >-
-            (sage_experience_object.spec.template.spec.volumes
-            | selectattr('name', 'equalto', 'git-observability')
-            | list | length) == 1
+            'sage-git-observability-page' in
+            (sage_projection_volumes[0].projected.sources | map(attribute='configMap.name') | list)
 
     - name: Require two ready SAGE experience replicas
       ansible.builtin.assert:
