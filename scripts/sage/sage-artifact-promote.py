@@ -17,7 +17,12 @@ SAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SAGE_DIR))
 
 from workflow import WorkflowError  # noqa: E402
-from workflows.artifact_promotion import execute_promotion, prepare_promotion, validate_promotion_inputs  # noqa: E402
+from workflows.artifact_promotion import (  # noqa: E402
+    execute_promotion,
+    prepare_promotion,
+    validate_environment_manifest,
+    validate_promotion_inputs,
+)
 
 
 def _fixture_archive(path: Path) -> tuple[str, list[dict[str, str]], bytes]:
@@ -42,6 +47,51 @@ def _fixture_archive(path: Path) -> tuple[str, list[dict[str, str]], bytes]:
     return index_digest, platforms, index_payload
 
 
+def _test_signer_publication_boundary(environment: Path) -> None:
+    """Test the signer boundary with the real manifest validator.
+
+    Args:
+        environment: Existing isolated documentation fixture manifest.
+    """
+    original = environment.read_text()
+    signer = json.loads(original)
+    signer["environment_id"] = "kalaxy3-home-sage-signing-controller"
+    signer["artifact_target"]["repository"] = (
+        "docker.io/donb4iu/sage-audit-signing"
+    )
+    legacy = signer["deployment_binding"]
+    signer["deployment_binding"] = {
+        "kind": "publication-only", "deployment_authorized": False
+    }
+    try:
+        environment.write_text(json.dumps(signer))
+        validate_environment_manifest(environment)
+        for mutation in (
+            {"deployment_binding": legacy},
+            {"deployment_binding": {"kind": "publication-only",
+                                    "deployment_authorized": True}},
+            {"deployment_binding": {"kind": "publication-only",
+                                    "deployment_authorized": 0}},
+            {"deployment_binding": {**signer["deployment_binding"],
+                                    "playbook": "fixture.yml"}},
+            {"environment_id": "fixture"},
+            {"artifact_target": {**signer["artifact_target"],
+                                 "repository": "registry.example/fixture/image"}},
+            {"environment_id": "fixture",
+             "artifact_target": json.loads(original)["artifact_target"]},
+        ):
+            environment.write_text(json.dumps({**signer, **mutation}))
+            try:
+                validate_environment_manifest(environment)
+            except WorkflowError:
+                continue
+            raise RuntimeError("invalid signer binding accepted")
+    finally:
+        environment.write_text(original)
+    validate_environment_manifest(environment)
+    print("PASS signer publication-only boundary and seven negative cases")
+
+
 def self_test(repo: Path) -> int:
     with tempfile.TemporaryDirectory(prefix="sage-artifact-promotion-") as raw:
         temp = Path(raw)
@@ -61,6 +111,7 @@ def self_test(repo: Path) -> int:
             "executor_contract":{"required_capabilities":["oci-archive-source","copy-all","preserve-digests","raw-inspect"],"identity_is_provenance_only":True},
             "authority":{"registry_credentials":"executor-runtime-only","secrets_in_manifest":False,"secrets_in_command_arguments":False}}, indent=2)+"\n")
         validate_promotion_inputs(stage_receipt, archive, environment)
+        _test_signer_publication_boundary(environment)
         tool_pinned = json.loads(environment.read_text())
         tool_pinned["executor_contract"]["required_tool"] = "skopeo"
         environment.write_text(json.dumps(tool_pinned))
