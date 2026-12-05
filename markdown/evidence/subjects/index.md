@@ -27,6 +27,7 @@
 - [Protected Longhorn](protected-longhorn.md)
 - [Protected Traefik Dashboard Installation](protected-traefik-dashboard-installation.md)
 - [SAGE actionable failures](sage-actionable-failures.md)
+- [SAGE Architect remote signing qualification](sage-architect-remote-signing-qualification.md)
 - [SAGE architectural convergence](sage-architectural-convergence.md)
 - [SAGE CI portability](sage-ci-portability.md)
 - [SAGE cognition-plane architecture](sage-cognition-plane-architecture.md)
