@@ -343,6 +343,30 @@ def main() -> int:
         if marker not in experience:
             failures.append(f"SAGE value experience missing vignette marker: {marker}")
 
+    for marker in (
+        "projected:",
+        "name: sage-architecture-helper-page",
+        "name: sage-git-observability-page",
+        "sage_mount_architecture_helper",
+        "sage_mount_git_observability",
+    ):
+        if marker not in experience:
+            failures.append(f"experience projection source missing: {marker}")
+    if "{% elif sage_mount_git_observability %}" not in experience:
+        failures.append("Git-only mounts must be mutually exclusive with the directory mount")
+    if "- name: git-observability\n" in experience:
+        failures.append("experience retains a standalone Git observability volume or mount")
+    for marker in (
+        "Preserve existing projections on image-only refresh",
+        "--type=merge",
+        "sage_live_deployment.metadata.resourceVersion",
+        "sage_desired_deployment.spec",
+    ):
+        if marker not in deploy_source:
+            failures.append(f"experience reconciliation source missing: {marker}")
+    if "sage-experience-projection-self-test.py" not in root_makefile:
+        failures.append("experience projection render regression is not wired")
+
     runtime_receipt = RUNTIME_RECEIPT.read_text(encoding="utf-8")
     runtime_schema = json.loads(RUNTIME_SCHEMA.read_text(encoding="utf-8"))
     intent_workflow = INTENT_WORKFLOW.read_text(encoding="utf-8")
