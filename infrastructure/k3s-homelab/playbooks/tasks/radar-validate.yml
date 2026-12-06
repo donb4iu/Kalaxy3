@@ -13,16 +13,28 @@
   register: radar_validation_objects
   changed_when: false
 
-- name: Verify Radar has only a private service and ingress-denial policy
+- name: Verify Radar private service and exact connector-only ingress policies
   ansible.builtin.assert:
     that:
       - (radar_validation_objects.results[0].stdout | from_json).spec.type == 'ClusterIP'
       - (radar_validation_objects.results[0].stdout | from_json).spec.externalIPs | default([]) | length == 0
-      - (radar_validation_objects.results[1].stdout | from_json)['items'] | length == 1
-      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].metadata.name == 'radar-private-ingress'
-      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.podSelector == {}
-      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.policyTypes == ['Ingress']
-      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.ingress | default([]) | length == 0
+      - (radar_validation_objects.results[0].stdout | from_json).spec.ports | length == 1
+      - (radar_validation_objects.results[0].stdout | from_json).spec.ports[0].port == 9280
+      - >-
+        radar_actual_policies | map(attribute='metadata.name') | list ==
+        radar_expected_policies | map(attribute='metadata.name') | list
+      - >-
+        radar_actual_policies[0].spec == radar_expected_policies[0].spec and
+        (radar_actual_policies[1].spec | combine({'ingress': radar_actual_policies[1].spec.ingress | default([])})) ==
+        radar_expected_policies[1].spec
+  vars:
+    radar_actual_policies: >-
+      {{ (radar_validation_objects.results[1].stdout | from_json)['items']
+         | sort(attribute='metadata.name') }}
+    radar_expected_policies: >-
+      {{ lookup('ansible.builtin.file', playbook_dir + '/../manifests/radar-private.yml')
+         | from_yaml_all | selectattr('kind', 'equalto', 'NetworkPolicy')
+         | sort(attribute='metadata.name') }}
 
 - name: Verify selected effective Radar service-account permissions
   ansible.builtin.command:
