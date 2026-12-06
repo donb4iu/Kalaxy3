@@ -44,6 +44,11 @@
             "name": "nvdp",
             "url": "https://nvidia.github.io/k8s-device-plugin",
             "url_sha256": "8844777aa1ff4085f0d287677d69c57b7ff7d662f44e811758719d887dd86903"
+        },
+        {
+            "name": "radar",
+            "url": "https://skyhook-io.github.io/helm-charts",
+            "url_sha256": "3303016a26359f7b11e93991c71a67fb1b29f04e4de27a1460d5c721e7f8dc5c"
         }
     ],
     "schema_version": "1.0"

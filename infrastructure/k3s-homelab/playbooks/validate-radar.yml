@@ -1,0 +1,11 @@
+---
+- name: Validate the enabled Radar observability component
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  tasks:
+    - name: Validate Radar when enabled
+      ansible.builtin.include_tasks: tasks/radar-validate.yml
+      when: install_radar | bool
