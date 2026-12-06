@@ -1,0 +1,45 @@
+---
+- name: Read Radar deployment readiness
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, radar, rollout, status, deployment/radar, --timeout=120s]
+  changed_when: false
+
+- name: Read Radar service and private policy
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, radar, get, "{{ item }}", -o, json]
+  loop:
+    - service/radar
+    - networkpolicy
+  register: radar_validation_objects
+  changed_when: false
+
+- name: Verify Radar has only a private service and ingress-denial policy
+  ansible.builtin.assert:
+    that:
+      - (radar_validation_objects.results[0].stdout | from_json).spec.type == 'ClusterIP'
+      - (radar_validation_objects.results[0].stdout | from_json).spec.externalIPs | default([]) | length == 0
+      - (radar_validation_objects.results[1].stdout | from_json)['items'] | length == 1
+      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].metadata.name == 'radar-private-ingress'
+      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.podSelector == {}
+      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.policyTypes == ['Ingress']
+      - (radar_validation_objects.results[1].stdout | from_json)['items'][0].spec.ingress | default([]) | length == 0
+
+- name: Verify selected effective Radar service-account permissions
+  ansible.builtin.command:
+    argv: >-
+      {{ ['k3s', 'kubectl', 'auth', 'can-i', item.verb, item.resource,
+          '--as=system:serviceaccount:radar:radar',
+          '--as-group=system:serviceaccounts',
+          '--as-group=system:serviceaccounts:radar',
+          '--as-group=system:authenticated'] + item.scope }}
+  loop:
+    - {verb: list, resource: pods, scope: ['--all-namespaces'], allowed: true}
+    - {verb: get, resource: secrets, scope: ['--all-namespaces'], allowed: false}
+    - {verb: list, resource: secrets, scope: ['-n', 'radar'], allowed: false}
+    - {verb: create, resource: pods, scope: ['--subresource=exec', '-n', 'default'], allowed: false}
+    - {verb: patch, resource: deployments.apps, scope: ['-n', 'default'], allowed: false}
+  register: radar_permission
+  changed_when: false
+  failed_when: >-
+    radar_permission.rc != (0 if item.allowed else 1) or
+    radar_permission.stdout | trim != ('yes' if item.allowed else 'no')

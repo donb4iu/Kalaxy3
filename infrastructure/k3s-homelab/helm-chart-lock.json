@@ -69,6 +69,14 @@
             "namespace": "nvidia-device-plugin",
             "release": "nvidia-device-plugin",
             "version": "0.19.3"
+        },
+        "radar": {
+            "chart": "radar/radar",
+            "enabled_variable": "install_radar",
+            "namespace": "radar",
+            "release": "radar",
+            "version": "1.20.3",
+            "archive_sha256": "fc005324828c1560f7e02cc38ef907849ecb1fe5098896b3be9a396f89687494"
         }
     },
     "schema_version": "1.0"

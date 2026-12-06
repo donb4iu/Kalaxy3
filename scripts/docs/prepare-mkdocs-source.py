@@ -9,6 +9,7 @@ import re
 import shutil
 from pathlib import Path
 from typing import Final
+from urllib.parse import urlsplit
 
 DEFAULT_WORK_DIR: Final[str] = ".mkdocs-work"
 LINK_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -145,6 +146,10 @@ def rewrite_document_links(
         nonlocal rewrite_count
 
         target = match.group("target")
+        parsed = urlsplit(target)
+        if parsed.scheme in ("http", "https") and parsed.netloc:
+            return match.group(0)
+
         target_path, suffix = split_target(target)
         candidate = find_candidate(
             source_dir,

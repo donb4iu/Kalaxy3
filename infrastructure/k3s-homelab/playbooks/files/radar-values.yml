@@ -1,0 +1,121 @@
+replicaCount: 1
+fullnameOverride: radar
+serviceAccount:
+  create: true
+  name: radar
+rbac:
+  create: true
+  additionalRules: []
+  additionalCrdGroups: []
+  helm: false
+  secrets: false
+  viewRBAC: false
+  viewWebhooks: false
+  viewAdmissionPolicies: false
+  viewNodeRuntime: false
+  podExec: false
+  podLogs: false
+  portForward: false
+  selfUpgrade: false
+  traffic: false
+  metrics: true
+  crdGroups:
+    all: false
+    antrea: false
+    apiRegistration: false
+    argo: false
+    awsNetworkPolicy: false
+    awx: false
+    calico: false
+    certManager: false
+    cilium: false
+    cloudnativePg: false
+    clusterApi: false
+    contour: false
+    crossplane: false
+    amdGpu: false
+    descheduler: false
+    dra: false
+    envoyGateway: false
+    inferenceGateway: false
+    externalDns: false
+    externalSecrets: false
+    flux: false
+    gatewayApi: false
+    gcpMonitoring: false
+    grafana: false
+    istio: false
+    jobset: false
+    kaiScheduler: false
+    kaito: false
+    karpenter: false
+    keda: false
+    knative: false
+    kserve: false
+    kubeflow: false
+    kuberay: false
+    kubeshark: false
+    kubevirt: false
+    kueue: false
+    kured: false
+    kyverno: false
+    lws: false
+    mariadb: false
+    multus: false
+    networkPolicyApi: false
+    nginx: false
+    nimOperator: false
+    nvidia: false
+    openshift: false
+    flagger: false
+    opentelemetry: false
+    prometheus: false
+    reflector: false
+    reloader: false
+    sealedSecrets: false
+    secretsStoreCsi: false
+    strimzi: false
+    tekton: false
+    traefik: false
+    trivy: false
+    velero: false
+    verticalPodAutoscaler: false
+    volcano: false
+auth:
+  mode: none
+cloud:
+  enabled: false
+usageReporting:
+  enabled: false
+disableExec: true
+mcp:
+  enabled: false
+  execTools: false
+  httpTools: false
+service:
+  type: ClusterIP
+  port: 9280
+ingress:
+  enabled: false
+httpRoute:
+  enabled: false
+persistence:
+  enabled: false
+timeline:
+  storage: memory
+nodeSelector:
+  kubernetes.io/arch: amd64
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: '2'
+    memory: 1Gi
+cost:
+  source: kubecost
+  kubecost:
+    url: http://kubecost-aggregator.kubecost.svc.cluster.local:9004
+image:
+  repository: ghcr.io/skyhook-io/radar
+  tag: 1.20.3@sha256:ecbd872e3c3ae50b786a53988fb544fd4449306e3936885398f1f0edf0aea489

@@ -47,6 +47,7 @@ longhorn_allowed_filesystems:
 longhorn_replica_count: 2
 
 install_headlamp: true
+install_radar: true
 install_observability: true
 # Centralized logging deployment activation gate.
 deploy_centralized_logging: true

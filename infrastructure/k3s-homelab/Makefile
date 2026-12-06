@@ -173,6 +173,10 @@ phase-4: cluster-guardrails
 phase-5: cluster-guardrails
 	$(ANSIBLE) playbooks/phases/phase-05-observability.yml
 
+.PHONY: radar-deploy
+radar-deploy: cluster-guardrails
+	$(ANSIBLE) playbooks/platform.yml -e platform_phase=radar
+
 phase-6: cluster-guardrails
 	$(ANSIBLE) playbooks/phases/phase-06-minio.yml $(VAULT)
 
@@ -197,6 +201,7 @@ validate-4:
 
 validate-5:
 	./scripts/validate-phase.sh 5
+	$(ANSIBLE) playbooks/validate-radar.yml
 
 validate-6:
 	./scripts/validate-phase.sh 6
@@ -208,6 +213,7 @@ syntax:
 	$(ANSIBLE) playbooks/phases/phase-03-network-storage.yml --syntax-check
 	$(ANSIBLE) playbooks/phases/phase-04-ui.yml --syntax-check
 	$(ANSIBLE) playbooks/phases/phase-05-observability.yml --syntax-check
+	$(ANSIBLE) playbooks/validate-radar.yml --syntax-check
 	$(ANSIBLE) playbooks/phases/phase-06-minio.yml --syntax-check
 
 # Convenience target only after every phase has been tested independently.

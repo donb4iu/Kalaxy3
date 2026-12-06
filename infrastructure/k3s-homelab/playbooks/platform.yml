@@ -235,6 +235,20 @@
         - observability
         - kubecost
 
+    - name: Run Radar visibility phase
+      ansible.builtin.include_tasks:
+        file: tasks/radar.yml
+        apply:
+          tags:
+            - observability
+            - radar
+      when:
+        - install_radar | bool
+        - selected_platform_phase in ['all', 'observability', 'radar']
+      tags:
+        - observability
+        - radar
+
     - name: Run protected UI phase
       ansible.builtin.include_tasks: tasks/protected-ui.yml
       when: selected_platform_phase in ['all', 'protected_ui']
