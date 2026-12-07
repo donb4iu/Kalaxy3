@@ -1,0 +1,10 @@
+---
+- name: Activate Kalaxy3 operational email notifications
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  vars:
+    kalaxy3_notification_projection_required: true
+  tasks:
+    - name: Reconcile operational email notifications
+      ansible.builtin.include_tasks: tasks/alertmanager-notifications.yml

@@ -1,0 +1,29 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kalaxy3-openwebui-availability
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+    kalaxy3.io/component: operational-notifications
+spec:
+  groups:
+    - name: kalaxy3-openwebui-availability
+      interval: 30s
+      rules:
+        - alert: Kalaxy3OpenWebUIUnavailable
+          expr: >-
+            kube_deployment_status_replicas_available{
+              namespace="openwebui",deployment="openwebui"
+            } < 1
+            or absent(kube_deployment_status_replicas_available{
+              namespace="openwebui",deployment="openwebui"
+            })
+          for: 5m
+          labels:
+            severity: critical
+            component: openwebui
+          annotations:
+            summary: Required OpenWebUI deployment unavailable or unobserved.
+            description: Inspect deployment, pod scheduling, and volume attachment.

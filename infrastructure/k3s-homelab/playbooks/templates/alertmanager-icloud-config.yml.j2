@@ -1,0 +1,43 @@
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: kalaxy3-operational-email
+  namespace: observability
+  labels:
+    kalaxy3.io/component: operational-notifications
+spec:
+  route:
+    receiver: unrouted
+    groupBy: [alertname, namespace]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    routes:
+      - receiver: icloud
+        matchers:
+          - name: alertname
+            matchType: '=~'
+            value: 'Kalaxy3OpenWebUIUnavailable|Kalaxy3NotificationDeliveryTest|FluentBitCoverageDegraded|LokiWorkloadAvailabilityDegraded|LonghornStorageUtilizationHigh'
+  receivers:
+    - name: unrouted
+    - name: icloud
+      emailConfigs:
+        - to: {{ kalaxy3_smtp_address | to_json }}
+          from: {{ kalaxy3_smtp_address | to_json }}
+          authUsername: {{ kalaxy3_smtp_address | to_json }}
+          authPassword:
+            name: kalaxy3-alertmanager-icloud
+            key: password
+            optional: false
+          smarthost: smtp.mail.me.com:587
+          requireTLS: true
+          forceImplicitTLS: false
+          sendResolved: true
+          {% raw %}
+          headers:
+            - key: Subject
+              value: 'Kalaxy3 operations: {{ .Status }} {{ .GroupLabels.alertname }}'
+          text: 'Kalaxy3: {{ .Status }} {{ .GroupLabels.alertname }}. Inspect the private operational dashboard for details.'
+          html: '<p>Kalaxy3: {{ .Status }} {{ .GroupLabels.alertname }}. Inspect the private operational dashboard for details.</p>'
+          {% endraw %}
