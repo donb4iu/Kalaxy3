@@ -35,6 +35,13 @@
   when: install_observability | bool
   changed_when: true
 
+# Reconcile the notification configuration after Helm, if the scoped
+# OpenBao projection is available. A new cluster needs credential bootstrap
+# and the standalone notification playbook after OpenBao is available.
+- name: Reconcile operational email notification routing
+  ansible.builtin.include_tasks: alertmanager-notifications.yml
+  when: install_observability | bool
+
 - name: Reconcile staged centralized logging workload-pool labels
   ansible.builtin.include_tasks:
     file: centralized-logging-node-labels.yml

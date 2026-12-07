@@ -1,0 +1,130 @@
+---
+- name: Check the projected SMTP Secret without reading its values
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, observability, get, secret,
+           kalaxy3-alertmanager-icloud, --ignore-not-found, -o, name]
+  register: kalaxy3_smtp_projection
+  changed_when: false
+
+- name: Check existing global Alertmanager configuration ownership
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, observability, get, alertmanager,
+           kube-prometheus-stack-alertmanager, -o,
+           'jsonpath={.spec.alertmanagerConfiguration.name}{"|"}{.spec.configSecret}']
+  register: kalaxy3_am_owner
+  changed_when: false
+
+- name: Preserve existing Alertmanager configuration authority
+  ansible.builtin.assert:
+    that:
+      - kalaxy3_am_owner.stdout in ['|', 'kalaxy3-operational-email|']
+      - >-
+        kalaxy3_smtp_projection.stdout | length > 0 or
+        kalaxy3_am_owner.stdout == '|'
+      - >-
+        kalaxy3_smtp_projection.stdout | length > 0 or
+        not (kalaxy3_notification_projection_required | default(false) | bool)
+    fail_msg: >-
+      SMTP projection missing or unrelated Alertmanager configuration present.
+      Preserve the existing configuration and reconcile credential custody first.
+
+- name: Report deferred notification activation on a fresh cluster
+  ansible.builtin.debug:
+    msg: >-
+      Email notifications are NOT activated. Bootstrap OpenBao application
+      custody, project the scoped SMTP credential, then execute
+      playbooks/alertmanager-notifications.yml.
+  when: kalaxy3_smtp_projection.stdout | length == 0
+
+- name: Reconcile scoped operational notifications
+  when: kalaxy3_smtp_projection.stdout | length > 0
+  block:
+    - name: Read configured AlertmanagerConfig names
+      ansible.builtin.command:
+        argv: [k3s, kubectl, get, alertmanagerconfigs, -A, -o,
+               'jsonpath={range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}']
+      register: kalaxy3_am_configs
+      changed_when: false
+
+    - name: Reject unrelated routing configuration
+      ansible.builtin.assert:
+        that:
+          - >-
+            kalaxy3_am_configs.stdout_lines | difference(
+            ['observability/kalaxy3-operational-email']) | length == 0
+
+    - name: Read only SMTP username and projection owner
+      ansible.builtin.command:
+        argv: [k3s, kubectl, -n, observability, get, secret,
+               kalaxy3-alertmanager-icloud, -o,
+               'jsonpath={.metadata.labels.kalaxy3\.io/component}{"|"}{.data.username}']
+      register: kalaxy3_smtp_identity
+      changed_when: false
+      no_log: true
+
+    - name: Require owned projection and valid iCloud address
+      ansible.builtin.assert:
+        that:
+          - kalaxy3_smtp_identity.stdout.split('|')[0] == 'alertmanager-smtp-projection'
+          - kalaxy3_smtp_identity.stdout.split('|') | length == 2
+          - >-
+            (kalaxy3_smtp_identity.stdout.split('|')[1] | b64decode)
+            is match('^[A-Za-z0-9._+%-]+@icloud[.]com$')
+      no_log: true
+
+    - name: Resolve SMTP address without logging it
+      ansible.builtin.set_fact:
+        kalaxy3_smtp_address: "{{ kalaxy3_smtp_identity.stdout.split('|')[1] | b64decode }}"
+      no_log: true
+
+    - name: Validate and reconcile the email configuration
+      ansible.builtin.command:
+        argv: "{{ ['k3s', 'kubectl', 'apply', '--server-side', '--field-manager=kalaxy3-notifications', '-f', '-'] + item }}"
+        stdin: >-
+          {{ lookup('ansible.builtin.template', inventory_dir ~
+             '/../playbooks/templates/alertmanager-icloud-config.yml.j2') }}
+      loop:
+        - ['--dry-run=server']
+        - []
+      no_log: true
+      changed_when: item | length == 0
+
+    - name: Validate and reconcile OpenWebUI availability rule
+      ansible.builtin.command:
+        argv: "{{ ['k3s', 'kubectl', 'apply', '--server-side', '--field-manager=kalaxy3-notifications', '-f', '-'] + item }}"
+        stdin: >-
+          {{ lookup('ansible.builtin.file', inventory_dir ~
+             '/../playbooks/files/alertmanager-openwebui-rule.yml') }}
+      loop:
+        - ['--dry-run=server']
+        - []
+      register: kalaxy3_openwebui_rule
+      changed_when: item | length == 0 and 'unchanged' not in kalaxy3_openwebui_rule.stdout
+
+    - name: Select the named global configuration
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - observability
+          - patch
+          - alertmanager
+          - kube-prometheus-stack-alertmanager
+          - --type=merge
+          - '-p'
+          - '{"spec":{"alertmanagerConfiguration":{"name":"kalaxy3-operational-email"}}}'
+      when: kalaxy3_am_owner.stdout == '|'
+
+    - name: Verify selected global configuration name
+      ansible.builtin.command:
+        argv: [k3s, kubectl, -n, observability, get, alertmanager,
+               kube-prometheus-stack-alertmanager, -o,
+               'jsonpath={.spec.alertmanagerConfiguration.name}']
+      register: kalaxy3_am_selected
+      changed_when: false
+      failed_when: kalaxy3_am_selected.stdout != 'kalaxy3-operational-email'
+
+    - name: Report that delivery verification remains required
+      ansible.builtin.debug:
+        msg: Named configuration selected. Verify effective receivers and send firing and resolved test alerts.
