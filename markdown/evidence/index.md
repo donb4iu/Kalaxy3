@@ -12,14 +12,15 @@ with curated or inferred metadata and an explicit migration state.
 | Classification | Count |
 |---|---:|
 | legacy-evidence | 18 |
-| sage-current | 26 |
+| sage-current | 27 |
 | sage-legacy | 3 |
-| **Total** | **47** |
+| **Total** | **48** |
 
 ## Start here
 
 | Section | Record | Summary | Class | Status | Valid as of |
 |---|---|---|---|---|---|
+| operations | [Operational email qualification](../operations/kalaxy3-operational-email-qualification-evidence.md) | Records verified synthetic incident and recovery email delivery from Alertmanager and Prometheus, credential custody and scoped projection, admitted implementation, and outstanding rebuild and monitoring boundaries. | sage-current | draft | 2026-12-07 |
 | operations | [RACI collaboration sequencing prediction](../operations/kalaxy3-raci-radar-sequencing-prediction.md) | Preserves the gap-level, low-confidence estimate for two sequences to the same 80/20 collaboration target and the working decision to begin Radar first. | sage-current | draft | 2026-12-05 |
 | operations | [SAGE Architect remote signing qualification](../operations/kalaxy3-sage-architect-signing-qualification-evidence.md) | Records the successful synthetic Architect remote signature, trusted key verification, negative tests, operational corrections and remaining independent Auditor and durable configuration boundaries. | sage-current | draft | 2026-12-05 |
 | operations | [Documentation access architecture and historical nginx endpoint](../operations/kalaxy3-documentation-access-architecture-reconciliation-evidence.md) | Records why Kalaxy2 used a local MetalLB nginx documentation endpoint, its observed absence in the Kalaxy3 rebuild, and current GitHub Pages and protected SAGE delivery, with runtime provenance and unresolved historical details. | sage-current | draft | 2026-12-04 |
@@ -31,7 +32,6 @@ with curated or inferred metadata and an explicit migration state.
 | governance | [Generated-helper runtime validation guardrail](../governance/kalaxy3-generated-helper-runtime-validation-evidence.md) | Validates the repository-owned generated-helper delivery composition, its failure recovery, exact runtime checks, and the remaining five-delivery measurement gate. | sage-current | validated | 2026-08-06 |
 | verification | [Validate active centralized logging](../verification/kalaxy3-centralized-logging-runtime-validation-evidence.md) | Validates Loki and Fluent Bit across all seven Kalaxy3 nodes, preserves failed operator paths, and records the repository-governed recovery and cluster guardrails. | sage-current | validated | 2026-08-04 |
 | verification | [Centralized logging availability SLO activation](../verification/kalaxy3-centralized-logging-availability-slo-evidence.md) | Verifies live Fluent Bit and Loki availability SLO recording rules, inactive alert state, lifecycle-safe activation, and guarded evidence-capture recovery. | sage-current | validated | 2026-08-02 |
-| operations | [Grafana operations dashboard and alerting](../operations/kalaxy3-grafana-operations-dashboard-alerting-evidence.md) | Validates repository-owned Grafana telemetry, a 20-panel operations dashboard, two actionable Prometheus alerts, their live acceptance, failure recovery, and SAGE evidence capture. | sage-current | validated | 2026-08-02 |
 
 ## Browse
 

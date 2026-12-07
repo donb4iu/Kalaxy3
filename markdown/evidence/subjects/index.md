@@ -24,6 +24,7 @@
 - [Longhorn, Kubecost,](longhorn-kubecost.md)
 - [MinIO Installation Evidence](minio-installation-evidence.md)
 - [Observability](observability.md)
+- [Operational email qualification](operational-email-qualification.md)
 - [Protected Longhorn](protected-longhorn.md)
 - [Protected Traefik Dashboard Installation](protected-traefik-dashboard-installation.md)
 - [RACI collaboration sequencing](raci-collaboration-sequencing.md)
