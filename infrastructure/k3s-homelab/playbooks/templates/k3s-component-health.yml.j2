@@ -1,0 +1,92 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kalaxy3-k3s-component-health
+  namespace: observability
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+  - name: kalaxy3-k3s-component-health
+    rules:
+    - alert: Kalaxy3SchedulerLeaseStale
+      expr: (time() - max(kube_lease_renew_time{namespace="kube-system",lease="kube-scheduler"}) > 45) or absent(kube_lease_renew_time{namespace="kube-system",lease="kube-scheduler"})
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: Scheduler leader lease stale or unobserved.
+    - alert: Kalaxy3ControllerManagerLeaseStale
+      expr: (time() - max(kube_lease_renew_time{namespace="kube-system",lease="kube-controller-manager"}) > 45) or absent(kube_lease_renew_time{namespace="kube-system",lease="kube-controller-manager"})
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: ControllerManager leader lease stale or unobserved.
+    - alert: Kalaxy3KubeProxyTelemetryMissing
+      expr: (count(kube_node_info) or vector(0)) > (count(count by(instance) (kubeproxy_sync_proxy_rules_duration_seconds_count{job="kubelet"})) or vector(0)) or absent(kube_node_info)
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: Kube-proxy metric coverage below node inventory; inspect kubelet targets and proxy.
+    - alert: Kalaxy3EtcdTelemetryMissing
+      expr: (count((kalaxy3_etcd_collection_success{job="node-exporter"} == 1) and on(instance) (time() - kalaxy3_etcd_collection_timestamp_seconds{job="node-exporter"} < 120)) or vector(0)) < {{ groups["k3s_servers"] | length }}
+      for: 3m
+      labels:
+        severity: warning
+      annotations:
+        summary: Fresh successful etcd telemetry missing from one or more expected members.
+    - alert: Kalaxy3EtcdMemberNoLeader
+      expr: (kalaxy3_etcd_has_leader{job="node-exporter"} == 0) and on(instance) ((kalaxy3_etcd_collection_success{job="node-exporter"} == 1) and on(instance) (time() - kalaxy3_etcd_collection_timestamp_seconds{job="node-exporter"} < 120))
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: An observed etcd member reports no leader.
+    - alert: Kalaxy3EtcdLeaderCoverageLow
+      expr: (count((kalaxy3_etcd_has_leader{job="node-exporter"} == 1) and on(instance) ((kalaxy3_etcd_collection_success{job="node-exporter"} == 1) and on(instance) (time() - kalaxy3_etcd_collection_timestamp_seconds{job="node-exporter"} < 120))) or vector(0)) < {{ (groups["k3s_servers"] | length // 2) + 1 }}
+      for: 3m
+      labels:
+        severity: critical
+      annotations:
+        summary: Fewer than a majority of expected members report a leader; inspect member health and telemetry (not direct quorum proof).
+  - name: kalaxy3-k3s-scheduler-recording
+    rules:
+    - record: kalaxy3:scheduler_scheduling_attempt_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.5, sum by (le) (rate(scheduler_scheduling_attempt_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.5'
+    - record: kalaxy3:scheduler_scheduling_attempt_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.9, sum by (le) (rate(scheduler_scheduling_attempt_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.9'
+    - record: kalaxy3:scheduler_scheduling_attempt_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.99, sum by (le) (rate(scheduler_scheduling_attempt_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.99'
+    - record: kalaxy3:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.5, sum by (le) (rate(scheduler_scheduling_algorithm_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.5'
+    - record: kalaxy3:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.9, sum by (le) (rate(scheduler_scheduling_algorithm_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.9'
+    - record: kalaxy3:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.99, sum by (le) (rate(scheduler_scheduling_algorithm_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.99'
+    - record: kalaxy3:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.5, sum by (le) (rate(scheduler_pod_scheduling_sli_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.5'
+    - record: kalaxy3:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.9, sum by (le) (rate(scheduler_pod_scheduling_sli_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.9'
+    - record: kalaxy3:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile
+      expr: histogram_quantile(0.99, sum by (le) (rate(scheduler_pod_scheduling_sli_duration_seconds_bucket{job="apiserver"}[5m])))
+      labels:
+        quantile: '0.99'

@@ -1,0 +1,31 @@
+---
+- name: Render and reconcile K3s component health rules
+  block:
+    - name: Allocate temporary rule manifest
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .yml
+      register: kalaxy3_k3s_rule_temp
+    - name: Render inventory-bound health rules
+      ansible.builtin.template:
+        src: "{{ inventory_dir }}/../playbooks/templates/k3s-component-health.yml.j2"
+        dest: "{{ kalaxy3_k3s_rule_temp.path }}"
+        mode: '0600'
+    - name: Validate rule through API admission
+      ansible.builtin.command:
+        argv: [k3s, kubectl, apply, --dry-run=server, -f,
+               "{{ kalaxy3_k3s_rule_temp.path }}"]
+      changed_when: false
+    - name: Reconcile validated rule
+      ansible.builtin.command:
+        argv: [k3s, kubectl, apply, -f, "{{ kalaxy3_k3s_rule_temp.path }}"]
+      register: kalaxy3_k3s_rule_apply
+      changed_when: >-
+        ' created' in kalaxy3_k3s_rule_apply.stdout or
+        ' configured' in kalaxy3_k3s_rule_apply.stdout
+  always:
+    - name: Remove temporary rule manifest
+      ansible.builtin.file:
+        path: "{{ kalaxy3_k3s_rule_temp.path }}"
+        state: absent
+      when: kalaxy3_k3s_rule_temp.path is defined

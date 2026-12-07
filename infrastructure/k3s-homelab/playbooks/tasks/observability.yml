@@ -35,6 +35,20 @@
   when: install_observability | bool
   changed_when: true
 
+- name: Reconcile local etcd telemetry on inventory servers
+  ansible.builtin.include_tasks:
+    file: k3s-etcd-telemetry.yml
+    apply:
+      delegate_to: "{{ kalaxy3_etcd_server }}"
+  loop: "{{ groups['k3s_servers'] }}"
+  loop_control:
+    loop_var: kalaxy3_etcd_server
+  when: install_observability | bool
+
+- name: Reconcile K3s component health rules
+  ansible.builtin.include_tasks: k3s-component-health.yml
+  when: install_observability | bool
+
 # Reconcile the notification configuration after Helm, if the scoped
 # OpenBao projection is available. A new cluster needs credential bootstrap
 # and the standalone notification playbook after OpenBao is available.

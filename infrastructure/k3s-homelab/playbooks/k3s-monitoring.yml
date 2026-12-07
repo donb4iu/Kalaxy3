@@ -1,0 +1,15 @@
+---
+- name: Install loopback-only etcd telemetry on inventory servers
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Reconcile local etcd telemetry
+      ansible.builtin.include_tasks: tasks/k3s-etcd-telemetry.yml
+- name: Reconcile K3s component health rules
+  hosts: k3s_servers[0]
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Reconcile component health rules
+      ansible.builtin.include_tasks: tasks/k3s-component-health.yml
