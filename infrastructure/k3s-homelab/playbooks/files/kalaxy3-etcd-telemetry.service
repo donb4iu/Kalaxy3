@@ -1,0 +1,13 @@
+[Unit]
+Description=Collect loopback etcd leader telemetry for Kalaxy3
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/libexec/kalaxy3-etcd-telemetry.sh
+TimeoutStartSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kalaxy3/gpu-metrics
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
