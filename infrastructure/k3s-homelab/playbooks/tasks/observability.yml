@@ -5,6 +5,10 @@
     prometheus-community/kube-prometheus-stack
     --version {{ helm_chart_lock.charts.kube_prometheus_stack.version }}
     --namespace observability
+    --set defaultRules.rules.kubeControllerManager=false
+    --set defaultRules.rules.kubeProxy=false
+    --set defaultRules.rules.kubeSchedulerAlerting=false
+    --set defaultRules.rules.kubeSchedulerRecording=false
     --create-namespace
     --set prometheus.prometheusSpec.retention={{
       prometheus_retention
