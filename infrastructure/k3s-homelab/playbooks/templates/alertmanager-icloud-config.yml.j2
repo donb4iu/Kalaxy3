@@ -18,7 +18,7 @@ spec:
         matchers:
           - name: alertname
             matchType: '=~'
-            value: 'Kalaxy3OpenWebUIUnavailable|Kalaxy3NotificationDeliveryTest|FluentBitCoverageDegraded|LokiWorkloadAvailabilityDegraded|LonghornStorageUtilizationHigh'
+            value: 'Kalaxy3OpenWebUIUnavailable|Kalaxy3NotificationDeliveryTest|FluentBitCoverageDegraded|LokiWorkloadAvailabilityDegraded|LonghornStorageUtilizationHigh|Kalaxy3SchedulerLeaseStale|Kalaxy3ControllerManagerLeaseStale|Kalaxy3KubeProxyTelemetryMissing|Kalaxy3EtcdTelemetryMissing|Kalaxy3EtcdMemberNoLeader|Kalaxy3EtcdLeaderCoverageLow'
   receivers:
     - name: unrouted
     - name: icloud
