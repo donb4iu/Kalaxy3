@@ -14,7 +14,7 @@
     - name: Require immutable AMD image and scope
       ansible.builtin.assert:
         that:
-          - amd_ollama_lock.image.version == '0.34.0'
+          - amd_ollama_lock.image.version == '0.34.2'
           - amd_ollama_lock.image.reference is match('^docker.io/ollama/ollama@sha256:[0-9a-f]{64}$')
           - amd_ollama_lock.placement.target_node == 'amd64-03'
           - amd_ollama_lock.service.namespace == 'ollama-amd'
