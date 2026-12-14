@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
   "image": {
-    "version": "0.34.0",
-    "source_tag": "0.34.0-rocm",
-    "reference": "docker.io/ollama/ollama@sha256:3cf915694aa2f7c18f3426432b729f9c047f9a3070a8574c197ac39a60647762"
+    "version": "0.34.2",
+    "source_tag": "0.34.2-rocm",
+    "reference": "docker.io/ollama/ollama@sha256:ffc44d3f86dcc6edf1f2fc09ad075eda9dc018e69f98254c8b0641cc70958954"
   },
   "placement": {
     "target_node": "amd64-03"
