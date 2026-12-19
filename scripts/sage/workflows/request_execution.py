@@ -1714,6 +1714,119 @@ def _build_recovery_decision(
     return post_retrieval, decision
 
 
+
+def prepare_accountability_recovery(
+    context: ExecutionContext,
+    *,
+    objective_id: str,
+    contribution_sha256: str,
+    trigger: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Admit a verified finding to the existing request-execution owner.
+
+    Args:
+        context: Exact current request and validated proposal.
+        objective_id: Active parent objective, not a new approval.
+        contribution_sha256: Exact candidate contribution digest.
+        trigger: Verified Auditor observation and source bindings.
+    """
+    policy = json.loads(
+        (context.repo / "sage-operating-contract-policy.json").read_text()
+    )
+    approval = _objective_path_decision_action(context, policy)
+    if approval["active_objective_id"] != objective_id:
+        raise WorkflowError("Accountability objective approval mismatch")
+    progress = _verified_candidate_progress_evidence(context)
+    if contribution_sha256 not in (
+        progress.get("engineering_contribution_sha256"),
+        progress.get("implementation_local_contribution_sha256"),
+    ):
+        raise WorkflowError("Accountability candidate provenance mismatch")
+    git_action(context)
+    identity = digest_value({
+        "objective_id": objective_id,
+        "request_sha256": approval["request_sha256"],
+        "proposal_sha256": approval["proposal_sha256"],
+        "contribution_sha256": contribution_sha256,
+    })
+    claim = context.state_dir.parent / "accountability-dispatch" / identity
+    claim.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if claim.exists():
+        return _existing_accountability_dispatch(claim)
+    return _record_accountability_decision(context, claim, trigger)
+
+
+def _existing_accountability_dispatch(claim: Path) -> dict[str, Any]:
+    """Return a durable claim without starting duplicate role work.
+
+    Args:
+        claim: Owner-scope, candidate-bound private dispatch directory.
+    """
+    result = claim / "dispatch-result.json"
+    if result.is_file():
+        return {"status": "already-dispatched",
+                "prior_result": json.loads(result.read_text()),
+                "claim": str(claim)}
+    return {"status": "existing-dispatch-unresolved", "claim": str(claim)}
+
+
+def _record_accountability_decision(
+    context: ExecutionContext, claim: Path, trigger: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Persist the normal owner decision, not a synthetic command failure.
+
+    Args:
+        context: Authority-validated request-execution context.
+        claim: Exclusively acquired local dispatch claim.
+        trigger: Verified candidate-linked finding evidence.
+    """
+    # Stable recurrence identity excludes mutable model rationale and archive
+    # identities. The source scope and finding IDs describe the failure class.
+    text = "Auditor source correction: " + json.dumps([
+        {"id": item["id"], "paths": item["paths"]}
+        for item in trigger["findings"]
+    ], sort_keys=True)
+    post_retrieval, decision = _build_recovery_decision(context, text)
+    path = context.state_dir / RECOVERY_DECISION_NAME
+    decision = bind_successor_operator_boundary(decision, path)
+    # Acquire only after deterministic admission/decision succeeds. Never
+    # replay a role dispatch if its durable outcome is still unknown.
+    try:
+        claim.mkdir(mode=0o700)
+    except FileExistsError:
+        return _existing_accountability_dispatch(claim)
+    write_state(context, "accountability-trigger.json", trigger)
+    write_state(context, "post-retrieval-continuation-decision.json",
+                post_retrieval)
+    write_state(context, RECOVERY_DECISION_NAME, decision)
+    record = {
+        "status": "owner-decision-recorded",
+        "trigger_origin": "auditor-finding",
+        "accountability_trigger_sha256": digest_value(trigger),
+        "claim": str(claim),
+        "recovery_next_boundary": str(path),
+        "decision": decision,
+    }
+    AtomicFileWriter((claim,)).write_text(
+        claim / "dispatch-admission.json", stable_json(record), new_mode=0o600
+    )
+    return record
+
+
+def finish_accountability_dispatch(
+    claim: Path, result: Mapping[str, Any],
+) -> None:
+    """Retain the outcome of a single admitted dispatch.
+
+    Args:
+        claim: Previously acquired owner-private claim directory.
+        result: Actual role-loop result or owner boundary.
+    """
+    AtomicFileWriter((claim,)).write_text(
+        claim / "dispatch-result.json", stable_json(result), new_mode=0o600
+    )
+
+
 def _diagnosis_correction(
     context: ExecutionContext,
     decision: Mapping[str, Any],

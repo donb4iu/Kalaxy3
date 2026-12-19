@@ -38,6 +38,9 @@ from workflows.checkpoint_promotion import continue_promotion, start_promotion
 from workflows.objective_execution import objective_execution_route_summary
 from workflows.request_execution import (
     consume_recovery_decision,
+    build_context,
+    prepare_accountability_recovery,
+    finish_accountability_dispatch,
     continue_request,
     continue_request_from_routine_receipt,
     execute_request,
@@ -1608,8 +1611,10 @@ def recover_accountability(
     audit: Path, package: Path, receipts: Path, binding: Mapping[str, Any],
     *, project_identity: Mapping[str, Any] | None = None,
     project_read_token: str | None = None,
+    repo: Path | None = None,
+    state_path: Path | None = None,
 ) -> Mapping[str, Any]:
-    """Recover read-only audit evidence without manufacturing execution authority.
+    """Recover audit evidence and route eligible findings under existing authority.
 
     Args:
         audit: Original unsigned audit archive.
@@ -1618,6 +1623,8 @@ def recover_accountability(
         binding: Caller-established archive and historical receipt digests.
         project_identity: Independently established issue/Project binding.
         project_read_token: Credential from an isolated authorized caller only.
+        repo: Current trusted repository for a live candidate, if applicable.
+        state_path: Existing active intent state, never supplied by the model.
     """
     from workflow.projects_inspect import recover_accountability_project
 
@@ -1629,11 +1636,170 @@ def recover_accountability(
     result["project_retrieval"] = recover_accountability_project(
         project_identity, project_read_token,
     )
-    # Actual source remediation still belongs to the existing
-    # promote_implementation_local_recovery path, which requires an admitted
-    # request-execution decision and inherited objective-path authority.
-    # An unsigned finding or a successful read-only recovery cannot create it.
+    if state_path is None:
+        result["accountability_dispatch"] = {
+            "status": "historical-evidence-only",
+            "reason": "No active candidate state; no roles dispatched.",
+        }
+    elif repo is None:
+        raise WorkflowError("Active accountability dispatch requires repository")
+    else:
+        dispatch = _dispatch_accountability(repo, state_path, result)
+        result["accountability_dispatch"] = dispatch
+        # Only the repository owner's decision, never the Auditor's prose,
+        # may surface a material Architect boundary.
+        decision = dispatch.get("decision", {})
+        if dispatch.get("status") == "owner-boundary-required":
+            result["architect_attention_required"] = (
+                decision.get("architect_attention_required") is True
+            )
     return result
+
+
+def _accountability_source_findings(
+    recovery: Mapping[str, Any],
+    contribution: EngineeringContribution,
+) -> list[dict[str, Any]]:
+    """Select explicit contradictions bound to exact candidate source bytes.
+
+    Args:
+        recovery: Verified original audit and resolved citation evidence.
+        contribution: Current validated engineering contribution.
+    """
+    verified = recovery["verified_recovery"]
+    sources = {item.path: item.sha256 for item in contribution.source_files}
+    findings = []
+    for row in recovery["original_findings"]["findings"]:
+        if (row.get("repair_kind") != "source-correction"
+                or row.get("status") != "contradicted"):
+            continue
+        paths = sorted({
+            ref["index_key"] for ref in verified["citations"]
+            if ref["question"] == row["id"]
+            and ref["field"] is None
+            and ref["index_key"] in sources
+            and verified["artifacts"].get(ref["index_key"])
+            == sources[ref["index_key"]]
+        })
+        # Missing governance/evidence alone is never a source defect.
+        if not paths:
+            raise WorkflowError("Source finding lacks exact candidate evidence")
+        for field in ("rationale", "remaining_obligation"):
+            if not isinstance(row.get(field), str) or not row[field].strip():
+                raise WorkflowError("Source finding lacks a bounded correction")
+        findings.append({
+            "id": row["id"], "paths": paths,
+            "rationale": row["rationale"],
+            "remaining_obligation": row["remaining_obligation"],
+        })
+    return sorted(findings, key=lambda item: item["id"])
+
+
+def _accountability_active_candidate(
+    state: Mapping[str, Any], recovery: Mapping[str, Any],
+) -> tuple[Path, EngineeringContribution]:
+    """Bind a verified audit to the active pre-mutation candidate only.
+
+    Args:
+        state: Repository-owned validated parent intent state.
+        recovery: Verified invocation/result and source identities.
+    """
+    iteration = _current_iteration(state)
+    if (state.get("status") != "objective-path-decision-required"
+            or iteration.get("status") != "objective-path-decision"
+            or iteration.get("next_boundary") != "objective-path-decision"
+            or state.get("request_execution_state")):
+        raise WorkflowError("Accountability dispatch requires pre-mutation state")
+    proposal = Path(state["planning_proposal"]).expanduser().resolve()
+    contribution = load_engineering_contribution(Path(state["contribution"]))
+    audit = recovery["audit_invocation_binding"]
+    bundle = load_proposal(proposal, str(state["request"]))
+    expected = {
+        "owner": "sage.request-execution",
+        "proposal_sha256": _sha256_file(proposal),
+        "contribution_sha256": contribution.package_sha256,
+    }
+    if (audit["objective_id"] != state.get("objective_id")
+            or audit["role"] != "fresh-accountability-review-unsigned"
+            or audit["source"] != bundle.manifest["repository"]["head"]
+            or audit["accountability_dispatch"] != expected):
+        raise WorkflowError("Accountability active candidate binding mismatch")
+    return proposal, contribution
+
+
+def _dispatch_accountability(
+    repo: Path, state_path: Path, recovery: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Route a verified finding through the existing Responsible/Reviewer loop.
+
+    Args:
+        repo: Current trusted repository.
+        state_path: Existing parent state under Architect-approved intent.
+        recovery: Hash-verified audit evidence; does not grant authority.
+    """
+    if not any(
+        row.get("repair_kind") == "source-correction"
+        and row.get("status") == "contradicted"
+        for row in recovery["original_findings"]["findings"]
+    ):
+        return {"status": "evidence-obligations-only",
+                "reason": "No demonstrated candidate source contradiction."}
+    state = _load_parent(state_path)
+    proposal, contribution = _accountability_active_candidate(state, recovery)
+    findings = _accountability_source_findings(recovery, contribution)
+    trigger = {
+        "record_type": "sage-accountability-correction-trigger",
+        "objective_id": state["objective_id"],
+        "invocation_sha256": recovery["invocation_sha256"],
+        "role_result_sha256": recovery["role_result_sha256"],
+        "recovery_progress_sha256": recovery["recovery_progress_sha256"],
+        "findings": findings,
+    }
+    context = build_context(repo.resolve(), str(state["request"]), proposal)
+    admission = prepare_accountability_recovery(
+        context, objective_id=state["objective_id"],
+        contribution_sha256=contribution.package_sha256, trigger=trigger,
+    )
+    if admission["status"] != "owner-decision-recorded":
+        return admission
+    return _continue_accountability_dispatch(
+        repo, state_path, admission, trigger,
+    )
+
+
+def _continue_accountability_dispatch(
+    repo: Path, state_path: Path, admission: Mapping[str, Any],
+    trigger: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Respect the owner's disposition and retain the actual continuation.
+
+    Args:
+        repo: Trusted current repository.
+        state_path: Existing active intent state.
+        admission: Owner-issued decision and exclusive dispatch claim.
+        trigger: Exact verified Auditor observation.
+    """
+    decision = admission["decision"]
+    metrics = decision.get("metrics", {})
+    if (decision["disposition"] != "repair"
+            or decision["next_boundary"] != "implementation-local"
+            or decision["architect_attention_required"] is not False
+            or metrics.get("non_convergence_detected") is True):
+        outcome = {"status": "owner-boundary-required", "decision": decision}
+    else:
+        outcome = promote_implementation_local_recovery(
+            repo, state_path, {
+                "status": "implementation-local-recovery-required",
+                "trigger_origin": "auditor-finding",
+                "error": "Verified Auditor source contradiction: "
+                + role_stable_json(trigger),
+                "recovery_next_boundary": admission["recovery_next_boundary"],
+            },
+            iteration_starter=begin_candidate_iteration,
+            recovery_consumer=consume_recovery_decision,
+        )
+    finish_accountability_dispatch(Path(admission["claim"]), outcome)
+    return outcome
 
 
 def continue_planned_request(
@@ -3882,7 +4048,10 @@ def promote_implementation_local_recovery(
         resolved_state,
         corrected.package_path,
         trigger=(
-            "Promoted Responsible implementation-local recovery after request-execution failure: "
+            "Promoted Responsible implementation-local recovery after "
+            + ("verified Auditor finding: "
+               if execution.get("trigger_origin") == "auditor-finding"
+               else "request-execution failure: ")
             + str(execution.get("error", ""))[:1000]
         ),
         reentry_boundary="implementation-local",

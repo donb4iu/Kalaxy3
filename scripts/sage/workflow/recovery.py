@@ -1069,6 +1069,14 @@ def _accountability_recovery_record(
         "invocation_sha256": receipt["invocation_sha256"],
         "role_result_sha256": receipt["role_result_sha256"],
         "original_findings": findings,
+        "audit_invocation_binding": {
+            "objective_id": invocation["objective_id"],
+            "role": invocation["role"],
+            "source": invocation["context"].get("source"),
+            "accountability_dispatch": invocation["context"].get(
+                "accountability_dispatch"
+            ),
+        },
         "verified_recovery": progress,
         "recovery_progress_sha256": digest_value(progress),
         "project_retrieval": "unresolved: historical assignment not established",

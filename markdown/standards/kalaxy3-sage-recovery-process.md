@@ -122,6 +122,40 @@ escalation is different: it always returns to the improvement-action lifecycle
 because the next authority boundary belongs to the Architect, not to the failed
 component.
 
+## Accountability finding dispatch
+
+A recovered audit is not retrospective approval or an independent audit
+signature. Revalidate the original archive, invocation/result digests,
+artifact bytes, citations and any known historical receipt identities.
+Keep missing historical authority and evidence obligations open; do not
+replay verified engineering or invent assignments.
+
+For a current pre-mutation candidate, the existing intent front door
+`recover-accountability` accepts an optional caller-selected `--state`.
+The hash-bound audit invocation context must bind `source` to the exact
+proposal HEAD and `accountability_dispatch` to the request-execution owner,
+proposal SHA-256 and engineering contribution SHA-256. The invocation
+objective must equal the active parent; the review role is
+`fresh-accountability-review-unsigned`. A source correction is eligible
+only for a finding with `status: contradicted`, `repair_kind:
+source-correction`, a bounded rationale and remaining obligation, and
+at least one exact citation to verified current contribution source bytes.
+An evidence gap alone is not a source contradiction.
+
+Request execution independently validates the inherited Architect
+objective-path approval, exact proposal/contribution provenance and live
+clean feature authority before selecting its normal recovery decision.
+The observation grants no new execution authority. Store the verified
+trigger alongside the owner decision. A private, exclusive claim bound
+to objective, request, proposal and contribution suppresses repeated role
+dispatch; a claim with unknown outcome remains unresolved rather than
+replaying inference. Only an implementation-local repair with no material
+Architect boundary or non-convergence dispatches the existing fresh
+Responsible/Reviewer loop. Reviewer acceptance is not historical audit
+acceptance; the ordinary owner validation and candidate continuation
+remain mandatory. No signing, publication, or direct Git mutation is
+authorized by a finding.
+
 ## Accepted-control escalation
 
 Accepted lifecycle status (`accepted`, `implemented`, or `validated`),
