@@ -32,6 +32,7 @@ from workflow.recovery import (
     build_consumption_record,
     latest_matching_reentry,
     load_consumed_fingerprints,
+    recover_accountability_evidence,
 )
 from workflows.checkpoint_promotion import continue_promotion, start_promotion
 from workflows.objective_execution import objective_execution_route_summary
@@ -1601,6 +1602,38 @@ def _pause_for_objective_path_decision(
         "planning_proposal_sha256": proposal_sha256,
         "next_boundary": "objective-path-decision",
     }
+
+
+def recover_accountability(
+    audit: Path, package: Path, receipts: Path, binding: Mapping[str, Any],
+    *, project_identity: Mapping[str, Any] | None = None,
+    project_read_token: str | None = None,
+) -> Mapping[str, Any]:
+    """Recover read-only audit evidence without manufacturing execution authority.
+
+    Args:
+        audit: Original unsigned audit archive.
+        package: Exact evidence package reviewed by the role.
+        receipts: Private archive of existing historical receipts.
+        binding: Caller-established archive and historical receipt digests.
+        project_identity: Independently established issue/Project binding.
+        project_read_token: Credential from an isolated authorized caller only.
+    """
+    from workflow.projects_inspect import recover_accountability_project
+
+    result = recover_accountability_evidence(
+        audit, package, receipts,
+        expected_sha256=binding["archives_sha256"],
+        historical_receipts=binding["historical_receipts"],
+    )
+    result["project_retrieval"] = recover_accountability_project(
+        project_identity, project_read_token,
+    )
+    # Actual source remediation still belongs to the existing
+    # promote_implementation_local_recovery path, which requires an admitted
+    # request-execution decision and inherited objective-path authority.
+    # An unsigned finding or a successful read-only recovery cannot create it.
+    return result
 
 
 def continue_planned_request(

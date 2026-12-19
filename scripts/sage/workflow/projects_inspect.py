@@ -221,3 +221,33 @@ def inspect_issue_work_item(
         "project_owner": snapshot["owner"],
     })
     return result
+
+
+
+def recover_accountability_project(
+    identity: Mapping[str, Any] | None, token: str | None,
+) -> dict[str, Any]:
+    """Reuse fixed-query Project retrieval when independent binding exists.
+
+    Args:
+        identity: Trusted caller's verified owner, Project and issue identity.
+        token: Existing authorized read credential from protected custody.
+
+    Current readback cannot prove historical retrieval or assignment.
+    """
+    if not identity:
+        return {"status": "unresolved", "reason": "issue-binding-unavailable"}
+    if not token:
+        return {"status": "unresolved", "reason": "read-credential-unavailable"}
+    required = ("owner", "project_number", "repository", "issue_number")
+    if any(key not in identity for key in required):
+        return {"status": "unresolved", "reason": "incomplete-issue-binding"}
+    try:
+        snapshot = inspect_issue_work_item(
+            token, identity["owner"], identity["project_number"],
+            identity["repository"], identity["issue_number"],
+        )
+    except (ProjectsInspectionError, TypeError, ValueError):
+        return {"status": "unresolved", "reason": "authorized-read-failed"}
+    return {"status": "current-snapshot-retrieved", "snapshot": snapshot,
+            "historical_assignment": "unverified"}
