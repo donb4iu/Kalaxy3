@@ -6,8 +6,10 @@ import hashlib
 import json
 import re
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Iterable, Mapping
+from zipfile import ZipFile
 
 RECOVERY_DECISION_NAME = "recovery-next-boundary.json"
 RECOVERY_CONSUMPTION_NAME = "recovery-governing-change-consumption.json"
@@ -830,3 +832,250 @@ def latest_matching_reentry(
         candidates.append((path, payload))
     candidates.sort(key=lambda item: str(item[1].get("recorded_at", "")))
     return candidates[-1] if candidates else None
+
+
+def _audit_member(archive: ZipFile, name: str) -> bytes:
+    """Read exactly one bounded archive member; never extract it.
+
+    Args:
+        archive: Already opened private evidence archive.
+        name: Exact expected member name.
+    """
+    matches = [item for item in archive.infolist() if item.filename == name]
+    if len(matches) != 1 or matches[0].file_size > 8 * 1024 * 1024:
+        raise ValueError(f"Missing, ambiguous or oversized evidence: {name}")
+    return archive.read(matches[0])
+
+
+def _audit_object(archive: ZipFile, name: str) -> dict[str, Any]:
+    """Read a JSON object from an exact archive member.
+
+    Args:
+        archive: Private evidence archive.
+        name: Expected member name.
+    """
+    value = json.loads(_audit_member(archive, name))
+    if not isinstance(value, dict):
+        raise ValueError(f"Expected evidence object: {name}")
+    return value
+
+
+def resolve_audit_reference(
+    evidence: Mapping[str, Any], reference: str,
+) -> dict[str, Any]:
+    """Resolve exact keys or a unique literal child key without fuzzy matching.
+
+    Args:
+        evidence: Hash-bound evidence actually supplied to the reviewer.
+        reference: Original, immutable reviewer citation.
+    """
+    if not isinstance(reference, str) or not reference:
+        raise ValueError("Invalid evidence reference")
+    matches = []
+    if reference in evidence:
+        matches.append((reference, None))
+    for key, value in evidence.items():
+        if isinstance(value, Mapping) and reference.startswith(key + "/"):
+            child = reference[len(key) + 1:]
+            if child in value and child and "/" not in child:
+                matches.append((key, child))
+    if len(matches) != 1:
+        raise ValueError("Unknown or ambiguous evidence reference")
+    key, child = matches[0]
+    value = evidence[key] if child is None else evidence[key][child]
+    return {
+        "original_reference": reference,
+        "index_key": key,
+        "field": child,
+        "referenced_value_sha256": digest_value(value),
+    }
+
+
+def _verify_audit_artifacts(
+    evidence: Mapping[str, Any], package: ZipFile,
+) -> dict[str, str]:
+    """Verify cited artifact bytes and every selected numbered excerpt.
+
+    Args:
+        evidence: Original invocation evidence index.
+        package: Exact private evidence package supplied to the reviewer.
+    """
+    verified = {}
+    for key, item in evidence.items():
+        if not isinstance(item, Mapping) or "sha256" not in item:
+            continue
+        raw = _audit_member(package, "payload/" + key)
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha != item["sha256"]:
+            raise ValueError(f"Artifact digest mismatch: {key}")
+        lines = raw.decode("utf-8").splitlines()
+        if len(lines) != item.get("total_lines"):
+            raise ValueError(f"Artifact line count mismatch: {key}")
+        excerpt = item.get("excerpt")
+        if not isinstance(excerpt, str):
+            raise ValueError(f"Missing excerpt: {key}")
+        selected = excerpt.splitlines()
+        for offset, line in enumerate(selected):
+            match = re.fullmatch(r"([1-9][0-9]*): (.*)", line)
+            if not match:
+                raise ValueError(f"Unverifiable excerpt: {key}")
+            number = int(match.group(1))
+            if number > len(lines):
+                raise ValueError(f"Excerpt line missing: {key}:{number}")
+            content = match.group(2)
+            truncated = (item.get("excerpt_truncated") is True
+                         and offset == len(selected) - 1)
+            if content != lines[number - 1] and not (
+                truncated and content and lines[number - 1].startswith(content)
+            ):
+                raise ValueError(f"Excerpt mismatch: {key}:{number}")
+        verified[key] = sha
+    return verified
+
+
+def _audit_reference_repairs(
+    findings: Mapping[str, Any], evidence: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Bind citations while preserving the original findings and status.
+
+    Args:
+        findings: Original reviewer response.
+        evidence: Verified evidence index from the original invocation.
+    """
+    rows = findings.get("findings")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Audit findings missing")
+    repairs = []
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid audit finding")
+        question = row.get("id")
+        refs = row.get("evidence_paths")
+        if not isinstance(question, str) or not question or question in seen:
+            raise ValueError("Missing or duplicate finding identity")
+        seen.add(question)
+        if not isinstance(refs, list) or not refs:
+            raise ValueError("Finding lacks evidence references")
+        for ref in refs:
+            repairs.append({"question": question,
+                            **resolve_audit_reference(evidence, ref)})
+    return repairs
+
+
+def _verified_zip(path: Path, expected_sha256: str) -> ZipFile:
+    """Open the same bytes that were checked against a trusted digest.
+
+    Args:
+        path: Caller-selected local archive, not a model-supplied path.
+        expected_sha256: Expected digest from trusted caller evidence.
+    """
+    with path.open("rb") as stream:
+        raw = stream.read(32 * 1024 * 1024 + 1)
+    if len(raw) > 32 * 1024 * 1024:
+        raise ValueError("Audit archive exceeds size bound")
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("Audit archive digest mismatch")
+    return ZipFile(BytesIO(raw))
+
+
+def recover_accountability_evidence(
+    audit_path: Path, package_path: Path, receipts_path: Path,
+    *, expected_sha256: Mapping[str, str],
+    historical_receipts: Mapping[str, str],
+) -> dict[str, Any]:
+    """Revalidate preserved review bytes and recover known receipt identities.
+
+    Args:
+        audit_path: Original review bundle.
+        package_path: Original reviewed evidence package.
+        receipts_path: Existing private historical receipt bundle.
+        expected_sha256: Trusted outer archive digests, by audit/package/receipts.
+        historical_receipts: Exact archive member names and prior digests.
+
+    This read-only recovery does not promote findings, grant authority, or
+    replace the existing Responsible/Reviewer implementation recovery route.
+    """
+    with _verified_zip(audit_path, expected_sha256["audit"]) as audit:
+        invocation = _audit_object(audit, "audit-input.json")
+        findings = _audit_object(audit, "audit-findings.json")
+        receipt = _audit_object(audit, "invocation-receipt.json")
+    if (digest_value(invocation) != receipt.get("invocation_sha256")
+            or digest_value(findings) != receipt.get("role_result_sha256")
+            or invocation.get("objective_id") != receipt.get("objective_id")
+            or invocation.get("role") != receipt.get("role")):
+        raise ValueError("Audit invocation/result binding mismatch")
+    evidence = invocation["context"]["evidence"]
+    with _verified_zip(package_path, expected_sha256["package"]) as package:
+        artifacts = _verify_audit_artifacts(evidence, package)
+    repairs = _audit_reference_repairs(findings, evidence)
+    with _verified_zip(receipts_path, expected_sha256["receipts"]) as archive:
+        recovered = _recover_historical_receipts(archive, historical_receipts)
+    return _accountability_recovery_record(
+        invocation, findings, receipt, repairs, artifacts, recovered,
+        expected_sha256,
+    )
+
+
+def _recover_historical_receipts(
+    archive: ZipFile, expected: Mapping[str, str],
+) -> dict[str, dict[str, str]]:
+    """Check known receipt identities independently; do not replay mutations.
+
+    Args:
+        archive: Verified private historical receipt archive.
+        expected: Independently supplied member names and SHA-256 digests.
+    """
+    recovered = {}
+    for name, sha in sorted(expected.items()):
+        try:
+            actual = hashlib.sha256(_audit_member(archive, name)).hexdigest()
+        except ValueError:
+            recovered[name] = {"status": "unresolved", "expected_sha256": sha}
+            continue
+        recovered[name] = {
+            "status": "verified" if actual == sha else "mismatch",
+            "expected_sha256": sha, "actual_sha256": actual,
+        }
+    return recovered
+
+
+def _accountability_recovery_record(
+    invocation: Mapping[str, Any], findings: Mapping[str, Any],
+    receipt: Mapping[str, Any], repairs: list[dict[str, Any]],
+    artifacts: Mapping[str, str], recovered: Mapping[str, Any],
+    archives: Mapping[str, str],
+) -> dict[str, Any]:
+    """Describe only observed repair progress, not retrospective compliance.
+
+    Args:
+        invocation: Original invocation; findings: Original response.
+        receipt: Original invocation receipt; repairs: Exact reference bindings.
+        artifacts: Verified original artifact hashes; recovered: Receipt results.
+        archives: Original input archive hashes.
+    """
+    identity = build_recovery_identity(
+        request=str(invocation["objective_id"]),
+        component_id="sage.intent-to-outcome",
+        failure_text="accountability evidence reference recovery",
+        repository_authority={"scope": "historical evidence only"},
+    )
+    progress = {"citations": repairs, "artifacts": dict(artifacts),
+                "historical_receipts": dict(recovered)}
+    return {
+        "record_type": "sage-accountability-evidence-recovery",
+        "recovery_identity": identity,
+        "source_archives_sha256": dict(archives),
+        "invocation_sha256": receipt["invocation_sha256"],
+        "role_result_sha256": receipt["role_result_sha256"],
+        "original_findings": findings,
+        "verified_recovery": progress,
+        "recovery_progress_sha256": digest_value(progress),
+        "project_retrieval": "unresolved: historical assignment not established",
+        "continuation": "resume unaffected authorized obligations",
+        "affected_audit_gate": "not satisfied by recovery",
+        "independent_audit": "not established",
+        "architect_attention_required": False,
+        "mutation_authority": False,
+        "inference_replayed": False,
+    }

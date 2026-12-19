@@ -16,6 +16,7 @@ from workflow.projects_inspect import (
     discover_projects,
     inspect_project,
     inspect_issue_work_item,
+    recover_accountability_project,
 )
 
 
@@ -258,6 +259,32 @@ class ProjectWorkItemTests(unittest.TestCase):
                 "mutation { updateIssue(input:{}) { clientMutationId } }",
                 {}, "fixture",
             )
+
+
+class AccountabilityProjectTests(unittest.TestCase):
+    """Recover through the existing adapter, never a CLI dependency."""
+
+    def test_no_binding_or_credential(self) -> None:
+        """No guessed Project assignment and no invented credential."""
+        self.assertEqual(recover_accountability_project(None, None)["reason"],
+                         "issue-binding-unavailable")
+        self.assertEqual(recover_accountability_project({"owner": "owner"}, None)
+                         ["reason"], "read-credential-unavailable")
+
+    @patch("workflow.projects_inspect.inspect_issue_work_item")
+    def test_authorized_read(self, reader: object) -> None:
+        """Reuse fixed-query read; current evidence is not historical proof."""
+        reader.return_value = {"issue_id": "fixture"}
+        identity = {"owner": "owner", "project_number": 15,
+                    "repository": "owner/repo", "issue_number": 1}
+        result = recover_accountability_project(identity, "synthetic-token")
+        reader.assert_called_once_with("synthetic-token", "owner", 15,
+                                       "owner/repo", 1)
+        self.assertEqual(result["historical_assignment"], "unverified")
+        self.assertNotIn("synthetic-token", str(result))
+        reader.side_effect = ProjectsInspectionError("denied")
+        self.assertEqual(recover_accountability_project(identity, "synthetic-token")
+                         ["status"], "unresolved")
 
 
 if __name__ == "__main__":

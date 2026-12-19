@@ -645,6 +645,7 @@ sage-intent-to-outcome-continue-promotion:
 
 sage-intent-to-outcome-self-test:
 	$(PYTHON) scripts/sage/sage-intent-to-outcome.py --self-test
+	cd scripts/sage && $(PYTHON) -m unittest test_accountability_recovery test_projects_inspect
 
 sage-intent-to-outcome-guardrail:
 	$(PYTHON) scripts/sage/sage-intent-to-outcome-guardrail.py

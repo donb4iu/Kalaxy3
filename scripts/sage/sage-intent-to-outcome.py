@@ -978,6 +978,12 @@ def parse_args() -> argparse.Namespace:
     promotion.add_argument("--state", type=Path, required=True)
     promotion.add_argument("--operator-result", type=Path)
 
+    audit_recovery = sub.add_parser("recover-accountability")
+    audit_recovery.add_argument("--audit", type=Path, required=True)
+    audit_recovery.add_argument("--package", type=Path, required=True)
+    audit_recovery.add_argument("--receipts", type=Path, required=True)
+    audit_recovery.add_argument("--binding", type=Path, required=True)
+
     route = sub.add_parser("route")
     route.add_argument("--state", type=Path, required=True)
     return parser.parse_args()
@@ -1103,6 +1109,11 @@ def main() -> int:
     elif args.command == "continue-promotion":
         result = continue_intent_promotion(
             args.repo, args.state, args.operator_result
+        )
+    elif args.command == "recover-accountability":
+        binding = json.loads(args.binding.read_text(encoding="utf-8"))
+        result = intent_workflow.recover_accountability(
+            args.audit, args.package, args.receipts, binding,
         )
     elif args.command == "route":
         result = objective_route_snapshot(args.repo, args.state)
