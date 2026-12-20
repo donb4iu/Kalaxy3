@@ -80,17 +80,61 @@ data:
         </section>
         <section aria-labelledby="observability">
           <h2 id="observability">Operational observability</h2>
+          <article class="work-card">
+            <h3>Observed operational readiness</h3>
+{% if sage_readiness_observations is defined and sage_readiness_observed_at is defined %}
+            <p class="context">Observation completed <time>{{ sage_readiness_observed_at.stdout | e }}</time>.
+              Snapshot at the last experience publication; not live monitoring.
+              Kubernetes Deployment status is authoritative for these counts.</p>
+            <ul>
+{% for row in sage_readiness_observations.results %}
+{% set fields = (row.stdout | default('', true)).split('|') %}
+              <li><strong>{{ row.item.label | e }}:</strong>
+{% if row.rc | default(1) != 0 or fields | length != 4 or not fields[0].isdigit() or not (fields[1] == '' or fields[1].isdigit()) or not fields[2].isdigit() or not fields[3].isdigit() %}
+                Observation unavailable.
+{% elif fields[2] | int != fields[3] | int %}
+                Deployment generation not yet observed.
+{% elif fields[0] | int == 0 %}
+                Scaled to zero; not ready.
+{% else %}
+{% set desired = fields[0] | int %}
+{% set ready = (fields[1] or '0') | int %}
+                {{ ready }}/{{ desired }} replicas ready.
+{% if ready == desired %}
+                Requested replicas ready.
+{% elif ready < desired %}
+                Fewer replicas ready than requested; inspect the private source.
+{% else %}
+                Replica count differs from requested; inspect the private source.
+{% endif %}
+{% endif %}
+                <span class="context">({{ row.item.namespace | e }}/{{ row.item.name | e }})</span>
+              </li>
+{% endfor %}
+            </ul>
+{% else %}
+            <p>Operational readiness not observed by this publication.</p>
+{% endif %}
+            <p class="context">Replica readiness does not establish Grafana data
+              access, Loki log delivery, Radar topology correctness, model
+              qualification, or production acceptance. Those require separate evidence.
+              Headlamp and Kubecost are not observed in this increment.</p>
+            <p><a href="https://github.com/donb4iu/Kalaxy3/pull/84">Grafana Viewer qualification (PR84)</a>
+              — disposable CI read-only authorization passed; production data scope,
+              alternate authentication, and external access remain unqualified.
+              <a href="https://github.com/donb4iu/Kalaxy3/actions/runs/50674053185">Test evidence</a>.</p>
+          </article>
           <p class="context">Existing access policies apply. Private tools
             remain private; a navigation link does not publish a service.</p>
           <ul class="links">
             <li><a href="https://github.com/donb4iu/Kalaxy3/blob/main/infrastructure/k3s-homelab/playbooks/validate-radar.yml">Radar access contract</a>
               — topology and workload relationships; private connector</li>
-            <li><a href="http://{{ grafana_host | e }}/">Grafana</a>
-              — metrics, trends and Prometheus dashboards (LAN)</li>
-            <li><a href="http://{{ grafana_host | e }}/explore">Loki / Grafana Explore</a>
-              — diagnostic logs (LAN)</li>
-            <li><a href="http://{{ headlamp_host | e }}/">Headlamp</a>
-              — cluster and service discovery, including Kubecost (LAN)</li>
+            <li>Grafana — metrics and Prometheus dashboards.
+              Configured LAN name: <code>{{ grafana_host | e }}</code> (reachability unverified).</li>
+            <li>Loki / Grafana Explore — diagnostic logs via private Grafana;
+              no external route.</li>
+            <li>Headlamp — cluster and service discovery, including Kubecost.
+              Configured LAN name: <code>{{ headlamp_host | e }}</code> (reachability unverified).</li>
             <li><a href="https://github.com/donb4iu/Kalaxy3/tree/main/markdown/Infrastructure/K3s_Homelab">Cluster operations documentation</a>
               — Prometheus, capacity and cost evidence</li>
           </ul>
@@ -181,6 +225,9 @@ spec:
         app.kubernetes.io/name: sage-experience
       annotations:
         sage.kalaxy3/experience-template-sha256: "{{ sage_experience_template_stat.stat.checksum }}"
+{% if sage_readiness_rollout_sha256 is defined %}
+        sage.kalaxy3/readiness-sha256: "{{ sage_readiness_rollout_sha256 }}"
+{% endif %}
 {% if sage_architecture_helper_artifact_dir is defined %}
         sage.kalaxy3/helper-manifest-sha256: "{{ sage_architecture_helper_manifest_sha256 }}"
 {% endif %}
