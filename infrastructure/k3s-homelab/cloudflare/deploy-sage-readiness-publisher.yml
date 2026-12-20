@@ -1,0 +1,92 @@
+---
+# Separate from experience-only deployment. First activation is create-only.
+- name: Activate the qualified SAGE readiness publisher locally
+  hosts: arm64-01
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    publisher_identity: system:serviceaccount:documentation:sage-readiness-publisher
+    publisher_auth:
+      # Full service-account identity, including the ordinary group grants.
+      - "--as={{ publisher_identity }}"
+      - --as-group=system:serviceaccounts
+      - --as-group=system:serviceaccounts:documentation
+      - --as-group=system:authenticated
+    publisher_permissions:
+      - {namespace: radar, verb: get, resource: deployment/radar, rc: 0}
+      - {namespace: observability, verb: get, resource: deployment/kube-prometheus-stack-grafana, rc: 0}
+      - {namespace: ollama-amd, verb: get, resource: deployment/ollama-amd, rc: 0}
+      - {namespace: documentation, verb: patch, resource: configmap/sage-operational-readiness, rc: 0}
+      - {namespace: radar, verb: list, resource: deployments, rc: 1}
+      - {namespace: radar, verb: get, resource: deployment/other, rc: 1}
+      - {namespace: radar, verb: patch, resource: deployment/radar, rc: 1}
+      - {namespace: ollama-amd, verb: delete, resource: deployment/ollama-amd, rc: 1}
+      - {namespace: documentation, verb: patch, resource: configmap/sage-experience-page, rc: 1}
+      - {namespace: documentation, verb: patch, resource: configmap/sage-readiness-publisher, rc: 1}
+      - {namespace: documentation, verb: create, resource: configmaps, rc: 1}
+      - {namespace: documentation, verb: delete, resource: configmap/sage-operational-readiness, rc: 1}
+      - {namespace: documentation, verb: get, resource: secret/any, rc: 1}
+      - {namespace: documentation, verb: list, resource: secrets, rc: 1}
+      - {namespace: documentation, verb: create, resource: pods, rc: 1}
+      - {namespace: documentation, verb: create, resource: jobs, rc: 1}
+      - {namespace: documentation, verb: create, resource: rolebindings, rc: 1}
+  tasks:
+    - name: Require the explicit local publisher activation decision
+      ansible.builtin.assert:
+        that:
+          - sage_readiness_publisher_activate | default(false) | bool
+          - not ansible_check_mode
+          - ansible_play_hosts_all == ['arm64-01']
+        fail_msg: "Explicit local first activation of the publisher is required."
+
+    - name: Render exact qualified code and pinned image on the controller
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -B
+          - "{{ playbook_dir }}/render-readiness-publisher.py"
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_become: false
+      register: publisher_manifest
+      changed_when: false
+
+    - name: Validate create-only resources with the production API
+      ansible.builtin.command:
+        argv: [k3s, kubectl, create, --dry-run=server, -f, '-']
+        stdin: "{{ publisher_manifest.stdout }}"
+      changed_when: false
+
+    - name: Create owner-scoped publisher resources and suspended CronJob
+      ansible.builtin.command:
+        argv: [k3s, kubectl, create, -f, '-']
+        stdin: "{{ publisher_manifest.stdout }}"
+      register: publisher_create
+      changed_when: true
+
+    - name: Verify effective publisher authorization before scheduling
+      ansible.builtin.command:
+        argv: "{{ ['k3s', 'kubectl'] + publisher_auth + ['-n', item.namespace, 'auth', 'can-i', item.verb, item.resource] }}"
+      loop: "{{ publisher_permissions }}"
+      register: publisher_permission
+      changed_when: false
+      failed_when: >-
+        publisher_permission.rc != item.rc or
+        (publisher_permission.stdout | trim) != ('yes' if item.rc == 0 else 'no')
+
+    - name: Enable the exact dedicated publisher after permission checks
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - documentation
+          - patch
+          - cronjob
+          - sage-readiness-publisher
+          - --type=merge
+          - '-p'
+          - '{"spec":{"suspend":false}}'
+      changed_when: true

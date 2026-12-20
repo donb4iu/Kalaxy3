@@ -1,0 +1,25 @@
+name: SAGE continuous readiness integration
+on:
+  push:
+    branches:
+      - 'feature/sage-continuous-readiness-*'
+  pull_request:
+    paths:
+      - 'infrastructure/k3s-homelab/cloudflare/*readiness*'
+      - 'infrastructure/k3s-homelab/cloudflare/sage-experience.yaml.j2'
+      - '.github/workflows/sage-continuous-readiness-integration.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check qualified manifest and bounded consumer
+        run: |
+          cd infrastructure/k3s-homelab/cloudflare
+          python3 -B render-readiness-publisher.py --self-test
+          node test-readiness-client.cjs
