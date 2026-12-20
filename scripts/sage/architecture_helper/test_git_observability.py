@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,5 +95,50 @@ class GitProjectionTests(unittest.TestCase):
         self.assertIn("unavailable", output)
         self.assertIn("https://github.com/users/donb4iu/projects/15", output)
         self.assertNotIn("Latest observed production episode", output)
+
+
+    def test_generated_assets_pass_native_publication_checker(self) -> None:
+        """Check actual producer bytes against the repository publication gate."""
+        root = Path(__file__).resolve().parents[3]
+        verifier = root / (
+            "infrastructure/k3s-homelab/cloudflare/"
+            "verify-git-observability-artifact.py"
+        )
+        episode = {
+            "objective": "Project and RACI readback", "status": "observed",
+            "recorded": "2026-11-07T05:18:02Z",
+            "raci": "Responsible: operator; Accountable: Architect",
+            "next": "Independent receipt audit",
+            "source_sha": "a" * 40,
+            "receipt_sha256": "b" * 64,
+            "comment_url": "https://github.com/donb4iu/Kalaxy3/issues/44#issuecomment-123",
+            "run_url": "https://github.com/donb4iu/Kalaxy3/actions/runs/123",
+        }
+        for observed in (True, False):
+            with self.subTest(observed=observed), tempfile.TemporaryDirectory() as td:
+                projection = {
+                    "schema_version": "1.0",
+                    "record_type": "architect-shared-git-observation",
+                    "generated_at": "2026-12-19T00:00:00Z",
+                    "main_sha": "c" * 40, "git_status": "available",
+                    "branches": [], "episode": episode if observed else None,
+                    "episode_status": "observed" if observed else "unavailable",
+                }
+                g.publish(td, projection)
+                command = [sys.executable, str(verifier), td]
+                result = subprocess.run(command, check=True, text=True,
+                                        capture_output=True)
+                receipt = json.loads(result.stdout)
+                self.assertEqual(receipt["status"], "publication-input-validated")
+                self.assertEqual(receipt["main_sha"], projection["main_sha"])
+                markup = Path(td, "git-activity.html").read_text()
+                self.assertEqual("Latest observed production episode" in markup,
+                                 observed)
+                self.assertNotIn("<table", markup)
+                Path(td, "git-activity.html").write_text(
+                    markup.replace("Shared development activity", "invalid"))
+                denied = subprocess.run(command, text=True, capture_output=True)
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertIn("unexpected static HTML", denied.stderr)
 
 if __name__=='__main__':unittest.main()

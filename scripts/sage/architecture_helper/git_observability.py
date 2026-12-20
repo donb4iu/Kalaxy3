@@ -254,7 +254,7 @@ def render(data: Dict[str, Any]) -> str:
     """
     observed = html.escape(str(data["generated_at"]), quote=True)
     baseline = html.escape(str(data["main_sha"] or "Unknown"), quote=True)
-    return ('<section aria-label="SAGE work observation">'
+    return ('<section aria-label="Shared development activity">'
             '<p><a href="/">Architect operations</a></p>'
             '<p>Projection retrieved: ' + observed + '. Git baseline: '
             + baseline + '.</p>' + render_episode(data)
