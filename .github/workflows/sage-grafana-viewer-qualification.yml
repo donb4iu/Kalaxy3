@@ -1,0 +1,32 @@
+name: SAGE native Grafana Viewer branch qualification
+
+on:
+  push:
+    branches:
+      - 'qualification/sage-grafana-viewer-*'
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.repository == 'donb4iu/Kalaxy3' && startsWith(github.ref, 'refs/heads/qualification/sage-grafana-viewer-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise disposable Grafana Viewer authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u infrastructure/k3s-homelab/cloudflare/qualify-grafana-viewer.py \
+            2>&1 | tee "$RUNNER_TEMP/grafana-viewer-qualification.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sage-grafana-viewer-qualification
+          path: ${{ runner.temp }}/grafana-viewer-qualification.txt
+          retention-days: 30
+          if-no-files-found: error
