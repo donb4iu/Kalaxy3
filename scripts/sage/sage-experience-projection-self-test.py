@@ -3,7 +3,7 @@
 
 from itertools import product
 from pathlib import Path
-from typing import Any, Dict, Set
+from typing import Any, Dict, List, Optional, Set
 
 import yaml
 from jinja2 import Environment, StrictUndefined
@@ -23,12 +23,16 @@ KEYS = {
 }
 
 
-def render(helper: str, git: str) -> Dict[str, Any]:
+def render_resources(
+    helper: str, git: str,
+    readiness: Optional[Dict[str, Any]] = None,
+) -> List[Dict[str, Any]]:
     """Render new or retained projections for the requested presence flags.
 
     Args:
         helper: Architecture Helper state: absent, retained or supplied.
         git: Git observability state: absent, retained or supplied.
+        readiness: Optional bounded observation fixture.
     """
     values = {
         "sage_experience_image_ref": "example.invalid/docs@sha256:" + "a" * 64,
@@ -49,10 +53,23 @@ def render(helper: str, git: str) -> Dict[str, Any]:
             values[prefix + "_files"] = {
                 "results": [{"content": "YQ=="}] * count
             }
+    if readiness is not None:
+        values.update(readiness)
     env = Environment(undefined=StrictUndefined, trim_blocks=True)
     docs = list(yaml.safe_load_all(env.from_string(TEMPLATE.read_text()).render(
         **values
     )))
+    return docs
+
+
+def render(helper: str, git: str) -> Dict[str, Any]:
+    """Verify existing projection cases and return the Deployment.
+
+    Args:
+        helper: Architecture Helper projection state.
+        git: Git observability projection state.
+    """
+    docs = render_resources(helper, git)
     configs = {doc["metadata"]["name"] for doc in docs
                if doc["kind"] == "ConfigMap"}
     expected = {"sage-experience-page"}
@@ -117,8 +134,86 @@ def verify(deployment: Dict[str, Any], expected: Set[str]) -> None:
     assert len(all_paths) == len(set(all_paths))
 
 
+def verify_operational_readiness() -> None:
+    """Render absent, degraded, pending, zero and invalid observations."""
+    def row(rc: int, stdout: str, name: str) -> Dict[str, Any]:
+        """Create a result matching the native Ansible command loop.
+
+        Args:
+            rc: Command return code.
+            stdout: Selected deployment status fields.
+            name: Synthetic component name.
+        """
+        return {
+            "rc": rc, "stdout": stdout, "stderr": "PRIVATE_ERROR_FIXTURE",
+            "item": {"label": name, "namespace": "fixture", "name": name},
+        }
+
+    fixtures = [
+        row(0, "2|2|3|3", "ready"),
+        row(0, "3|1|4|4", "degraded"),
+        row(0, "2||4|4", "zero-ready"),
+        row(0, "2|2|4|3", "pending"),
+        row(0, "0||4|4", "scaled-zero"),
+        row(1, "PRIVATE_STDOUT_FIXTURE", "failed"),
+        row(0, "PRIVATE_STDOUT_FIXTURE", "invalid"),
+    ]
+    snapshot = {
+        "sage_readiness_observations": {"results": fixtures},
+        "sage_readiness_observed_at": {"stdout": "2026-12-20T20:00:00Z"},
+        "sage_readiness_rollout_sha256": "d" * 64,
+    }
+    for values in (None, snapshot):
+        docs = render_resources("retained", "retained", values)
+        landing = docs[0]["data"]["index.html"]
+        spec = next(doc for doc in docs if doc["kind"] == "Deployment")
+        annotations = spec["spec"]["template"]["metadata"]["annotations"]
+        assert ("sage.kalaxy3/readiness-sha256" in annotations) == bool(values)
+        assert "PRIVATE_STDOUT_FIXTURE" not in landing
+        assert "PRIVATE_ERROR_FIXTURE" not in landing
+        assert "production data scope" in landing
+        if values:
+            assert annotations["sage.kalaxy3/readiness-sha256"] == "d" * 64
+            assert "2026-12-20T20:00:00Z" in landing
+            for expected in ("2/2 replicas ready", "1/3 replicas ready",
+                             "0/2 replicas ready", "Scaled to zero",
+                             "not yet observed", "Observation unavailable"):
+                assert expected in landing, expected
+            assert landing.count("Observation unavailable.") == 2
+        else:
+            assert "Operational readiness not observed" in landing
+    print("PASS bounded operational readiness render and missing-data cases")
+
+
+def verify_readiness_collection() -> None:
+    """Check the actual playbook lookup is narrowly read-only."""
+    source = TEMPLATE.with_name("deploy-sage-e2e.yml")
+    tasks = yaml.safe_load(source.read_text())[0]["pre_tasks"]
+    task = next(item for item in tasks
+                if item["name"] == "Read bounded operational deployment readiness")
+    argv = task["ansible.builtin.command"]["argv"]
+    assert argv[:9] == [
+        "k3s", "kubectl", "--request-timeout=8s", "-n", "{{ item.namespace }}",
+        "get", "deployment", "{{ item.name }}", "-o",
+    ]
+    assert argv[9] == ('jsonpath={.spec.replicas}{"|"}{.status.readyReplicas}'
+                       '{"|"}{.metadata.generation}{"|"}'
+                       '{.status.observedGeneration}')
+    assert len(argv) == 10
+    assert task["changed_when"] is False and task["no_log"] is True
+    assert task["failed_when"] is False
+    assert {(item["namespace"], item["name"]) for item in task["loop"]} == {
+        ("radar", "radar"),
+        ("observability", "kube-prometheus-stack-grafana"),
+        ("ollama-amd", "ollama-amd"),
+    }
+    print("PASS exact read-only deployment status field and target allowlist")
+
+
 def main() -> int:
-    """Run all retained and newly supplied projection cases."""
+    """Run native projection and operational readiness cases."""
+    verify_readiness_collection()
+    verify_operational_readiness()
     for helper, git in product(("absent", "retained", "supplied"), repeat=2):
         expected = {name for name, state in zip(KEYS, (helper, git))
                     if state != "absent"}

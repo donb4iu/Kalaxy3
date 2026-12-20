@@ -147,6 +147,43 @@
         ansible_become: false
       changed_when: false
 
+    - name: Read bounded operational deployment readiness
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - --request-timeout=8s
+          - -n
+          - "{{ item.namespace }}"
+          - get
+          - deployment
+          - "{{ item.name }}"
+          - -o
+          - 'jsonpath={.spec.replicas}{"|"}{.status.readyReplicas}{"|"}{.metadata.generation}{"|"}{.status.observedGeneration}'
+      loop:
+        - {label: Radar, namespace: radar, name: radar}
+        - {label: Grafana, namespace: observability, name: kube-prometheus-stack-grafana}
+        - {label: AMD inference workload, namespace: ollama-amd, name: ollama-amd}
+      register: sage_readiness_observations
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Record completion of bounded operational observation in UTC
+      ansible.builtin.command:
+        argv: [date, -u, "+%Y-%m-%dT%H:%M:%SZ"]
+      register: sage_readiness_observed_at
+      changed_when: false
+
+    - name: Bind operational observation to experience rollout
+      ansible.builtin.set_fact:
+        sage_readiness_rollout_sha256: >-
+          {{ {'observed_at': sage_readiness_observed_at.stdout,
+              'return_codes': sage_readiness_observations.results | map(attribute='rc', default=1) | list,
+              'values': sage_readiness_observations.results | map(attribute='stdout', default='') | list}
+             | to_json | hash('sha256') }}
+      no_log: true
+
     - name: Discover existing documentation namespace
       ansible.builtin.command:
         argv: [k3s, kubectl, get, namespace, documentation, --ignore-not-found, -o, name]
