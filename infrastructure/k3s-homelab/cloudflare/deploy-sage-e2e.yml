@@ -184,6 +184,10 @@
              | to_json | hash('sha256') }}
       no_log: true
 
+    - name: Enable optional scheduled readiness reader
+      ansible.builtin.set_fact:
+        sage_readiness_projection_enabled: true
+
     - name: Discover existing documentation namespace
       ansible.builtin.command:
         argv: [k3s, kubectl, get, namespace, documentation, --ignore-not-found, -o, name]

@@ -210,10 +210,55 @@ def verify_readiness_collection() -> None:
     print("PASS exact read-only deployment status field and target allowlist")
 
 
+def verify_continuous_readiness() -> None:
+    """Check all nine exact template cases with the optional reader enabled."""
+    for helper in ("absent", "retained", "supplied"):
+        for git in ("absent", "retained", "supplied"):
+            before = render_resources(helper, git)
+            after = render_resources(
+                helper, git, {"sage_readiness_projection_enabled": True}
+            )
+            assert len(before) == len(after)
+            for original, candidate in zip(before, after):
+                if original["kind"] == "Deployment":
+                    spec = candidate["spec"]["template"]["spec"]
+                    assert len(spec["containers"]) == 1
+                    mount = spec["containers"][0]["volumeMounts"].pop(0)
+                    volume = spec["volumes"].pop(0)
+                    assert mount == {
+                        "name": "continuous-readiness",
+                        "mountPath": "/usr/share/nginx/html/sage-readiness",
+                        "readOnly": True,
+                    }
+                    assert volume == {
+                        "name": "continuous-readiness",
+                        "configMap": {
+                            "name": "sage-operational-readiness",
+                            "optional": True,
+                            "items": [{"key": "readiness.json",
+                                       "path": "readiness.json"}],
+                        },
+                    }
+                elif original["metadata"]["name"] == "sage-experience-page":
+                    page = candidate["data"]["index.html"]
+                    start = page.index("<!-- sage-continuous-readiness:start -->")
+                    end = page.index("<!-- sage-continuous-readiness:end -->")
+                    assert "Continuous operational readiness" in page[start:end]
+                    assert "/sage-readiness/readiness.json" in page[start:end]
+                    assert "sage-readiness-client" in page[start:end]
+                    # Compare every other existing landing byte exactly.
+                    start = page.rfind("\n", 0, start) + 1
+                    end = page.index("\n", end) + 1
+                    candidate["data"]["index.html"] = page[:start] + page[end:]
+                assert original == candidate, original["kind"]
+    print("PASS nine optional read-only mount cases; all other resources unchanged")
+
+
 def main() -> int:
     """Run native projection and operational readiness cases."""
     verify_readiness_collection()
     verify_operational_readiness()
+    verify_continuous_readiness()
     for helper, git in product(("absent", "retained", "supplied"), repeat=2):
         expected = {name for name, state in zip(KEYS, (helper, git))
                     if state != "absent"}

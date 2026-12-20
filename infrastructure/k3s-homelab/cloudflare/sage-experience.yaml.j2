@@ -80,6 +80,99 @@ data:
         </section>
         <section aria-labelledby="observability">
           <h2 id="observability">Operational observability</h2>
+{% if sage_readiness_projection_enabled | default(false) %}
+          <!-- sage-continuous-readiness:start -->
+          <article class="work-card">
+            <h3>Continuous operational readiness</h3>
+            <p id="sage-readiness-status" role="status" aria-live="polite">Waiting
+              for a scheduled observation. No current readiness claim.</p>
+            <ul id="sage-readiness-rows"></ul>
+            <p class="context">Scheduled every two minutes; the page checks every
+              30 seconds. Observations older than six minutes are stale.
+              <a href="https://github.com/donb4iu/Kalaxy3/actions/runs/50688777906">Publisher CI qualification</a>.
+              Production readiness is not production acceptance.</p>
+            <script id="sage-readiness-client">
+              "use strict";
+              const readinessTargets = [
+                ["radar", "radar", "Radar"],
+                ["observability", "kube-prometheus-stack-grafana", "Grafana"],
+                ["ollama-amd", "ollama-amd", "AMD inference workload"]
+              ];
+              function validateReadiness(record, now) {
+                if (!record || record.schema_version !== "1.0" ||
+                    record.source !== "kubernetes-deployment-status" ||
+                    typeof record.observed_at !== "string" ||
+                    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(record.observed_at) ||
+                    !Array.isArray(record.rows) ||
+                    record.rows.length !== readinessTargets.length) {
+                  throw new Error("Unavailable");
+                }
+                const timestamp = Date.parse(record.observed_at);
+                if (!Number.isFinite(timestamp) ||
+                    new Date(timestamp).toISOString() !== record.observed_at.replace("Z", ".000Z") ||
+                    timestamp > now + 60000) throw new Error("Invalid observation time");
+                const rows = readinessTargets.map(([namespace, name, label]) => {
+                  const matches = record.rows.filter(row => row &&
+                    row.namespace === namespace && row.name === name);
+                  if (matches.length !== 1 || matches[0].label !== label) {
+                    throw new Error("Unexpected target");
+                  }
+                  return label + ": " + readinessDescription(matches[0]);
+                });
+                return { timestamp: record.observed_at, stale: now - timestamp > 360000, rows };
+              }
+              function readinessDescription(row) {
+                if (row.state === "pending") return "Deployment generation not yet observed.";
+                if (row.state === "unavailable") return "Observation unavailable.";
+                const {ready, desired, state} = row;
+                if (![ready, desired].every(n => Number.isSafeInteger(n) && n >= 0)) {
+                  throw new Error("Invalid count");
+                }
+                const expected = desired === 0 ? "scaled-zero" :
+                  ready === desired ? "ready" : ready < desired ? "degraded" : "mismatch";
+                if (state !== expected) throw new Error("Inconsistent state");
+                if (state === "scaled-zero") return "Scaled to zero; not ready.";
+                return ready + "/" + desired + " replicas ready. " +
+                  (state === "ready" ? "Requested replicas ready." :
+                    "Replica count differs from requested; inspect the private source.");
+              }
+              function showReadiness(status, rows) {
+                const list = document.getElementById("sage-readiness-rows");
+                document.getElementById("sage-readiness-status").textContent = status;
+                list.replaceChildren(...rows.map(value => {
+                  const item = document.createElement("li");
+                  item.textContent = value;
+                  return item;
+                }));
+              }
+              async function refreshReadiness() {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 8000);
+                try {
+                  const response = await fetch("/sage-readiness/readiness.json", {
+                    cache: "no-store", credentials: "same-origin",
+                    redirect: "error", signal: controller.signal
+                  });
+                  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+                    throw new Error("Unavailable");
+                  }
+                  const body = await response.text();
+                  if (body.length > 16384) throw new Error("Invalid size");
+                  const result = validateReadiness(JSON.parse(body), Date.now());
+                  if (result.stale) showReadiness("Stale observation: " + result.timestamp, []);
+                  else showReadiness("Observed " + result.timestamp + " (UTC)", result.rows);
+                } catch {
+                  showReadiness("Current observation unavailable. No current readiness claim.", []);
+                } finally {
+                  clearTimeout(timeout);
+                  setTimeout(refreshReadiness, 30000);
+                }
+              }
+              if (typeof document !== "undefined") refreshReadiness();
+            </script>
+          </article>
+          <!-- sage-continuous-readiness:end -->
+{% endif %}
           <article class="work-card">
             <h3>Observed operational readiness</h3>
 {% if sage_readiness_observations is defined and sage_readiness_observed_at is defined %}
@@ -244,6 +337,11 @@ spec:
             - name: http
               containerPort: 80
           volumeMounts:
+{% if sage_readiness_projection_enabled | default(false) %}
+            - name: continuous-readiness
+              mountPath: /usr/share/nginx/html/sage-readiness
+              readOnly: true
+{% endif %}
             - name: landing
               mountPath: /usr/share/nginx/html/index.html
               subPath: index.html
@@ -281,6 +379,15 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
       volumes:
+{% if sage_readiness_projection_enabled | default(false) %}
+        - name: continuous-readiness
+          configMap:
+            name: sage-operational-readiness
+            optional: true
+            items:
+              - key: readiness.json
+                path: readiness.json
+{% endif %}
         - name: landing
           configMap:
             name: sage-experience-page
