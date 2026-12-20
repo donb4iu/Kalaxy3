@@ -60,6 +60,20 @@
           SAGE deployment requires a successful exact-digest promotion receipt for
           the kalaxy3-home-sage-experience environment.
 
+    - name: Hash the controller-local experience template for landing rollout
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/sage-experience.yaml.j2"
+        checksum_algorithm: sha256
+        get_checksum: true
+        get_mime: false
+        get_attributes: false
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_become: false
+      register: sage_experience_template_stat
+      changed_when: false
+
     - name: Bind verified promoted image identity for rendering
       ansible.builtin.set_fact:
         sage_experience_image_ref: "{{ sage_promotion_receipt.target.image_ref }}"

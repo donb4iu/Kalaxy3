@@ -33,6 +33,9 @@ def render(helper: str, git: str) -> Dict[str, Any]:
     values = {
         "sage_experience_image_ref": "example.invalid/docs@sha256:" + "a" * 64,
         "sage_external_hostname": "sage.example.invalid",
+        "grafana_host": "grafana.example.invalid",
+        "headlamp_host": "headlamp.example.invalid",
+        "sage_experience_template_stat": {"stat": {"checksum": "c" * 64}},
         "sage_mount_architecture_helper": helper != "absent",
         "sage_mount_git_observability": git != "absent",
     }
@@ -58,6 +61,14 @@ def render(helper: str, git: str) -> Dict[str, Any]:
     if git == "supplied":
         expected.add("sage-git-observability-page")
     assert configs == expected, (configs, expected)
+    landing = next(doc["data"]["index.html"] for doc in docs
+                   if doc["metadata"]["name"] == "sage-experience-page")
+    assert "Work and decisions" in landing
+    assert "What SAGE prevented" in landing
+    assert "https://github.com/donb4iu/Kalaxy3/pull/77" in landing
+    assert "https://github.com/donb4iu/Kalaxy3/branches" in landing
+    assert "grafana.example.invalid" in landing
+    assert "git-activity.html" not in landing
     return next(doc for doc in docs if doc["kind"] == "Deployment")
 
 
@@ -68,6 +79,8 @@ def verify(deployment: Dict[str, Any], expected: Set[str]) -> None:
         deployment: Rendered Kubernetes Deployment resource.
         expected: ConfigMap names expected in the projected volume.
     """
+    annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+    assert annotations["sage.kalaxy3/experience-template-sha256"] == "c" * 64
     spec = deployment["spec"]["template"]["spec"]
     mounts = spec["containers"][0]["volumeMounts"]
     paths = [mount["mountPath"] for mount in mounts]
