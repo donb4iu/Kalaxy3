@@ -11,16 +11,89 @@ data:
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Kalaxy3 / SAGE — Governed outcome</title>
+        <title>Kalaxy3 / SAGE — Architect operations</title>
         <style>
           body { font-family: system-ui, sans-serif; max-width: 900px; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.55; }
           .ok { font-weight: 700; }
           section { margin: 2rem 0; }
+          .context { color: #495766; font-size: .95rem; }
+          .work-card { border: 1px solid #c7d1da; border-radius: 12px; padding: 1rem 1.25rem; background: #f7f9fb; }
+          .work-card h3 { margin-top: 0; }
+          .sources { margin-bottom: 0; font-size: .9rem; }
+          .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .65rem 1.5rem; padding-left: 1.2rem; }
+          a { color: #165384; text-underline-offset: .16em; }
         </style>
       </head>
       <body>
-        <h1>Kalaxy3 / SAGE governed outcome</h1>
+        <h1>Kalaxy3 / SAGE — Architect operations</h1>
         <p class="ok">Authenticated origin path: serving from the Kalaxy3 Kubernetes cluster.</p>
+        <section class="operations" aria-labelledby="work">
+          <h2 id="work">Work and decisions</h2>
+          <p class="context">Evidence-linked interpretation, not a live work
+            registry. Open the authoritative records for current disposition.</p>
+          <article class="work-card">
+            <h3>K3s operational email routing — PR77</h3>
+            <p><strong>Intent:</strong> Route qualified K3s alerts to the
+              existing operational email allowlist.</p>
+            <p><strong>Integration:</strong> The change was merged on
+              12 December 2026. Integration is not operational acceptance.</p>
+            <p><strong>Historical disposition:</strong> The PR77 submission
+              reported routing reconciliation and closeout still open.
+              PR80 subsequently integrated delegated accountability recovery,
+              treating PR77 as an evidence-only case.</p>
+            <p><strong>Next evidence question:</strong> Have the runtime
+              reconciliation, work contract and acceptance obligations been
+              resolved? Current disposition and accountable owner are not
+              established by this page.</p>
+            <p><strong>Architect attention:</strong> Not determined by these
+              historical records. Missing evidence is not a violation.</p>
+            <p class="sources">Sources:
+              <a href="https://github.com/donb4iu/Kalaxy3/pull/77">PR77</a>
+              · <a href="https://github.com/donb4iu/Kalaxy3/pull/80">PR80</a>
+              · <a href="https://github.com/donb4iu/Kalaxy3/blob/main/markdown/operations/operational-email-k3s-routing-20261211.md">Operational evidence</a>
+            </p>
+          </article>
+        </section>
+        <section aria-labelledby="authorities">
+          <h2 id="authorities">Authoritative work and evidence</h2>
+          <ul class="links">
+            <li><a href="https://github.com/donb4iu/Kalaxy3/issues">Issues</a>
+              — work and obligations</li>
+            <li><a href="https://github.com/donb4iu/Kalaxy3/projects">Projects</a>
+              — planning and disposition</li>
+            <li><a href="https://github.com/donb4iu/Kalaxy3/pulls">Pull requests</a>
+              — change integration</li>
+            <li><a href="https://github.com/donb4iu/Kalaxy3/branches">Branches</a>
+              — repository lineage</li>
+            <li><a href="/evidence/">SAGE evidence</a>
+              — demonstrated outcomes and provenance</li>
+{% if sage_mount_architecture_helper %}
+            <li><a href="/architecture-helper/">Architecture Helper</a>
+              — governed experience</li>
+{% endif %}
+          </ul>
+        </section>
+        <section aria-labelledby="observability">
+          <h2 id="observability">Operational observability</h2>
+          <p class="context">Existing access policies apply. Private tools
+            remain private; a navigation link does not publish a service.</p>
+          <ul class="links">
+            <li><a href="https://github.com/donb4iu/Kalaxy3/blob/main/infrastructure/k3s-homelab/playbooks/validate-radar.yml">Radar access contract</a>
+              — topology and workload relationships; private connector</li>
+            <li><a href="http://{{ grafana_host | e }}/">Grafana</a>
+              — metrics, trends and Prometheus dashboards (LAN)</li>
+            <li><a href="http://{{ grafana_host | e }}/explore">Loki / Grafana Explore</a>
+              — diagnostic logs (LAN)</li>
+            <li><a href="http://{{ headlamp_host | e }}/">Headlamp</a>
+              — cluster and service discovery, including Kubecost (LAN)</li>
+            <li><a href="https://github.com/donb4iu/Kalaxy3/tree/main/markdown/Infrastructure/K3s_Homelab">Cluster operations documentation</a>
+              — Prometheus, capacity and cost evidence</li>
+          </ul>
+          <p class="context">A direct Radar or Kubecost browser URL is not
+            established by the cited configuration. No access route is
+            invented.</p>
+        </section>
+        <h2>Historical SAGE experience</h2>
         <section>
           <h2>What was requested</h2>
           <p>Prove an Architect-intent-to-runtime-outcome lifecycle with governed LLM contribution, a real cluster capability, zero-trust external access, measurable verification, evidence, and promotion back to main.</p>
@@ -101,14 +174,13 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: sage-experience
-{% if sage_architecture_helper_artifact_dir is defined or sage_git_observability_artifact_dir is defined %}
       annotations:
+        sage.kalaxy3/experience-template-sha256: "{{ sage_experience_template_stat.stat.checksum }}"
 {% if sage_architecture_helper_artifact_dir is defined %}
         sage.kalaxy3/helper-manifest-sha256: "{{ sage_architecture_helper_manifest_sha256 }}"
 {% endif %}
 {% if sage_git_observability_artifact_dir is defined %}
         sage.kalaxy3/git-observations-sha256: "{{ sage_git_observability_projection_sha256 }}"
-{% endif %}
 {% endif %}
     spec:
       automountServiceAccountToken: false
