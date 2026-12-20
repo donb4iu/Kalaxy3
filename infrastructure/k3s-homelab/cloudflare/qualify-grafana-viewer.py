@@ -13,7 +13,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-IMAGE = "docker.io/grafana/grafana:13.1.1"
+IMAGE = (
+    "docker.io/grafana/grafana@sha256:"
+    "7cb8c64c4d57a57e734073f3cc94620adb24a0acb929bd80ba9f14017e3a975b"
+)
 ISSUER = "https://sage-qualification.invalid"
 AUDIENCE = "sage-grafana-viewer-fixture"
 DASHBOARD = "sage-qualification-fixture"
@@ -297,6 +300,11 @@ def identity_tests(origin: str, private: Path, admin: Dict[str, str]
     check(status, (200,), "signed observer authenticated")
     require(isinstance(user, dict) and user.get("isGrafanaAdmin") is False,
             "Observer server admin denial not confirmed.")
+    require(type(local.get("orgId")) is int and
+            user.get("orgId") == local["orgId"],
+            "Fixture administrator and Viewer are not in the same org.")
+    print(f"PASS: both synthetic identities use org {local['orgId']}",
+          flush=True)
     status, orgs = api(origin, "/api/user/orgs", headers)
     check(status, (200,), "observer organization roles retrieved")
     require(isinstance(orgs, list) and orgs
@@ -335,6 +343,86 @@ def negative_tokens(origin: str, private: Path) -> None:
           (401, 403), "invalid signature denied")
 
 
+def permission_observation(origin: str, path: str, admin: Dict[str, str],
+                           observer: Dict[str, str], phase: str
+                           ) -> List[Dict[str, Any]]:
+    """Record synthetic dashboard ACL and relevant effective permissions.
+
+    Args:
+        origin: Loopback fixture origin.
+        path: Exact synthetic dashboard API path.
+        admin: Disposable administrator authorization.
+        observer: Signed synthetic Viewer authorization.
+        phase: Before or after explicit fixture grant.
+    """
+    status, acl = api(origin, path + "/permissions", admin)
+    check(status, (200,), phase + " dashboard ACL read")
+    require(isinstance(acl, list) and all(isinstance(x, dict) for x in acl),
+            "Dashboard permissions response is not an ACL list.")
+    summary = [{"role": item.get("role"), "permission": item.get("permission"),
+                "direct_user": bool(item.get("userId")),
+                "direct_team": bool(item.get("teamId"))} for item in acl]
+    print(f"OBSERVATION {phase} ACL: {json.dumps(summary, sort_keys=True)}",
+          flush=True)
+    status, effective = api(origin, "/api/access-control/user/permissions"
+                            "?reloadcache=true", observer)
+    selected = {}
+    if isinstance(effective, dict):
+        for action in ("dashboards:read", "dashboards:write",
+                       "dashboards:delete", "dashboards.permissions:write"):
+            selected[action] = effective.get(action, [])
+    print(f"OBSERVATION {phase} effective permissions HTTP {status}: "
+          f"{json.dumps(selected, sort_keys=True)}", flush=True)
+    return acl
+
+
+def provision_read_scope(origin: str, admin: Dict[str, str],
+                         observer: Dict[str, str]) -> Dict[str, Any]:
+    """Bind Viewer to one disposable dashboard with explicit View access.
+
+    Args:
+        origin: Loopback fixture endpoint.
+        admin: Disposable administrator authorization.
+        observer: Signed synthetic Viewer authorization.
+    """
+    dashboard = {"uid": DASHBOARD, "title": "SAGE qualification fixture",
+                 "schemaVersion": 39, "version": 0, "panels": []}
+    check(api(origin, "/api/dashboards/db", admin, "POST",
+              {"dashboard": dashboard, "overwrite": False})[0], (200,),
+          "fixture dashboard created by local administrator")
+    path = "/api/dashboards/uid/" + DASHBOARD
+    status, saved = api(origin, path, admin)
+    check(status, (200,), "administrator reads exact fixture dashboard")
+    require(isinstance(saved, dict) and
+            saved.get("dashboard", {}).get("uid") == DASHBOARD,
+            "Fixture dashboard identity differs.")
+    before = permission_observation(origin, path, admin, observer, "before")
+    status, detail = api(origin, path, observer)
+    print(f"OBSERVATION implicit Viewer dashboard read HTTP {status}",
+          flush=True)
+    require(status in (200, 403),
+            f"Unexpected initial dashboard disposition: HTTP {status}")
+    if status == 403 and isinstance(detail, dict):
+        print("OBSERVATION denial message:",
+              str(detail.get("message", ""))[:240], flush=True)
+    had_view = any(x.get("role") == "Viewer" and x.get("permission") == 1
+                   for x in before)
+    print(f"OBSERVATION implicit Viewer View grant present={had_view}")
+    grant = {"items": [{"role": "Viewer", "permission": 1}]}
+    check(api(origin, path + "/permissions", admin, "POST", grant)[0],
+          (200,), "explicit View grant on synthetic dashboard only")
+    after = permission_observation(origin, path, admin, observer, "after")
+    levels = [x.get("permission") for x in after if x.get("role") == "Viewer"]
+    require(levels and all(level == 1 for level in levels),
+            "Explicit Viewer dashboard access is not exactly View.")
+    status, visible = api(origin, path, observer)
+    check(status, (200,), "Viewer reads explicitly authorized dashboard")
+    require(isinstance(visible, dict) and
+            visible.get("dashboard", {}).get("uid") == DASHBOARD,
+            "Viewer did not read the exact synthetic dashboard.")
+    return saved["dashboard"]
+
+
 def mutation_tests(origin: str, admin: Dict[str, str],
                    observer: Dict[str, str]) -> None:
     """Verify read access and denied mutation against disposable objects.
@@ -344,19 +432,17 @@ def mutation_tests(origin: str, admin: Dict[str, str],
         admin: Synthetic setup administrator authorization.
         observer: Synthetic signed Viewer authorization.
     """
-    dashboard = {"uid": DASHBOARD, "title": "SAGE qualification fixture",
-                 "schemaVersion": 39, "version": 0, "panels": []}
-    check(api(origin, "/api/dashboards/db", admin, "POST",
-              {"dashboard": dashboard, "overwrite": False})[0], (200,),
-          "fixture dashboard created by local administrator")
+    dashboard = provision_read_scope(origin, admin, observer)
     path = "/api/dashboards/uid/" + DASHBOARD
-    check(api(origin, path, observer)[0], (200,), "Viewer reads dashboard")
     attempted = {**dashboard, "title": "forbidden modification"}
     check(api(origin, "/api/dashboards/db", observer, "POST",
               {"dashboard": attempted, "overwrite": True})[0], (403,),
           "Viewer dashboard write denied")
     check(api(origin, path, observer, "DELETE")[0], (403,),
           "Viewer dashboard deletion denied")
+    check(api(origin, path + "/permissions", observer, "POST",
+              {"items": [{"role": "Viewer", "permission": 2}]})[0],
+          (403,), "Viewer cannot elevate dashboard permissions")
     check(api(origin, "/api/datasources", observer, "POST",
               {"name": "fixture-forbidden", "type": "prometheus",
                "url": "http://127.0.0.1:1", "access": "proxy"})[0], (403,),
@@ -364,10 +450,15 @@ def mutation_tests(origin: str, admin: Dict[str, str],
     check(api(origin, "/api/admin/settings", observer)[0], (403,),
           "Viewer server administration denied")
     status, after = api(origin, path, observer)
-    check(status, (200,), "dashboard remains present")
-    require(after["dashboard"]["title"] == dashboard["title"],
+    check(status, (200,), "authorized dashboard remains present")
+    require(after["dashboard"]["title"] == dashboard["title"] and
+            after["dashboard"]["uid"] == dashboard["uid"] and
+            after["dashboard"]["version"] == dashboard["version"],
             "Fixture dashboard unexpectedly changed.")
-
+    acl = permission_observation(origin, path, admin, observer, "final")
+    levels = [x.get("permission") for x in acl if x.get("role") == "Viewer"]
+    require(levels and all(level == 1 for level in levels),
+            "Viewer dashboard ACL unexpectedly changed.")
 
 def cleanup(docker: List[str], name: str, cidfile: Path) -> None:
     """Remove only the exact container created for this run.
