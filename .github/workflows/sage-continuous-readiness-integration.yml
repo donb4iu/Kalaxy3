@@ -13,7 +13,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,3 +23,8 @@ jobs:
           cd infrastructure/k3s-homelab/cloudflare
           python3 -B render-readiness-publisher.py --self-test
           node test-readiness-client.cjs
+      - name: Qualify actual Ansible file transport and fail closed readback
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sage-readiness-ansible"
+          "$RUNNER_TEMP/sage-readiness-ansible/bin/python" -m pip install ansible-core==2.18.7
+          "$RUNNER_TEMP/sage-readiness-ansible/bin/python" -B infrastructure/k3s-homelab/cloudflare/test-readiness-transport.py

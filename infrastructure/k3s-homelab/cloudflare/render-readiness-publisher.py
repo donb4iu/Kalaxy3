@@ -1,6 +1,8 @@
 """Render the PR86-qualified publisher for explicit local activation."""
 import hashlib
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -58,14 +60,41 @@ def self_test() -> None:
     print("PASS qualified collector, exact image, suspended initial job and RBAC")
 
 
+def manifest_bytes() -> bytes:
+    """Return the exact native JSON List independently of shell or Jinja."""
+    value = {"apiVersion": "v1", "kind": "List", "items": render()}
+    return (json.dumps(value) + "\n").encode("utf-8")
+
+
+def write_manifest(path: Path) -> None:
+    """Write exact bytes into a pre-created, private regular file.
+
+    Args:
+        path: Controller-local tempfile owned by the invoking user.
+    """
+    # Open without following links or implicitly creating/truncating a file.
+    fd = os.open(path, os.O_WRONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "wb") as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) != 0o600
+                or info.st_uid != os.geteuid()):
+            raise ValueError("Require an existing private controller tempfile.")
+        os.ftruncate(stream.fileno(), 0)
+        stream.write(manifest_bytes())
+
+
 def main() -> None:
-    """Emit a Kubernetes List or exercise the pure rendering contract."""
-    if sys.argv[1:] == ["--self-test"]:
+    """Emit exact JSON bytes or exercise the pure rendering contract."""
+    args = sys.argv[1:]
+    if args == ["--self-test"]:
         self_test()
-    elif not sys.argv[1:]:
-        print(json.dumps({"apiVersion": "v1", "kind": "List", "items": render()}))
+    elif not args:
+        sys.stdout.buffer.write(manifest_bytes())
+    elif len(args) == 2 and args[0] == "--output":
+        write_manifest(Path(args[1]))
     else:
-        raise SystemExit("Use no arguments or --self-test.")
+        raise SystemExit("Use no arguments, --output FILE or --self-test.")
 
 
 if __name__ == "__main__":

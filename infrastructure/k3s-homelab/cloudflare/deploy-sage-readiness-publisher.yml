@@ -40,53 +40,172 @@
           - ansible_play_hosts_all == ['arm64-01']
         fail_msg: "Explicit local first activation of the publisher is required."
 
-    - name: Render exact qualified code and pinned image on the controller
-      ansible.builtin.command:
-        argv:
-          - "{{ ansible_playbook_python }}"
-          - -B
-          - "{{ playbook_dir }}/render-readiness-publisher.py"
-      delegate_to: localhost
-      become: false
-      vars:
-        ansible_become: false
-      register: publisher_manifest
-      changed_when: false
+    - name: Preserve qualified publisher bytes through native file transport
+      block:
+        - name: Allocate private controller manifest file
+          ansible.builtin.tempfile:
+            state: file
+            prefix: sage-readiness-manifest.
+            suffix: .json
+          delegate_to: localhost
+          become: false
+          vars:
+            ansible_become: false
+          register: publisher_controller_file
 
-    - name: Validate create-only resources with the production API
-      ansible.builtin.command:
-        argv: [k3s, kubectl, create, --dry-run=server, -f, '-']
-        stdin: "{{ publisher_manifest.stdout }}"
-      changed_when: false
+        - name: Render exact qualified code and pinned image into the file
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - -B
+              - "{{ playbook_dir }}/render-readiness-publisher.py"
+              - --output
+              - "{{ publisher_controller_file.path }}"
+          delegate_to: localhost
+          become: false
+          vars:
+            ansible_become: false
+          changed_when: false
 
-    - name: Create owner-scoped publisher resources and suspended CronJob
-      ansible.builtin.command:
-        argv: [k3s, kubectl, create, -f, '-']
-        stdin: "{{ publisher_manifest.stdout }}"
-      register: publisher_create
-      changed_when: true
+        - name: Hash the exact controller manifest bytes
+          ansible.builtin.stat:
+            path: "{{ publisher_controller_file.path }}"
+            checksum_algorithm: sha256
+            get_mime: false
+          delegate_to: localhost
+          become: false
+          vars:
+            ansible_become: false
+          register: publisher_controller_hash
 
-    - name: Verify effective publisher authorization before scheduling
-      ansible.builtin.command:
-        argv: "{{ ['k3s', 'kubectl'] + publisher_auth + ['-n', item.namespace, 'auth', 'can-i', item.verb, item.resource] }}"
-      loop: "{{ publisher_permissions }}"
-      register: publisher_permission
-      changed_when: false
-      failed_when: >-
-        publisher_permission.rc != item.rc or
-        (publisher_permission.stdout | trim) != ('yes' if item.rc == 0 else 'no')
+        - name: Allocate private target manifest file
+          ansible.builtin.tempfile:
+            state: file
+            prefix: sage-readiness-manifest.
+            suffix: .json
+          register: publisher_target_file
 
-    - name: Enable the exact dedicated publisher after permission checks
-      ansible.builtin.command:
-        argv:
-          - k3s
-          - kubectl
-          - -n
-          - documentation
-          - patch
-          - cronjob
-          - sage-readiness-publisher
-          - --type=merge
-          - '-p'
-          - '{"spec":{"suspend":false}}'
-      changed_when: true
+        - name: Copy qualified manifest as bytes without templating its contents
+          ansible.builtin.copy:
+            src: "{{ publisher_controller_file.path }}"
+            dest: "{{ publisher_target_file.path }}"
+            remote_src: false
+            mode: '0600'
+
+        - name: Hash the transferred target manifest bytes
+          ansible.builtin.stat:
+            path: "{{ publisher_target_file.path }}"
+            checksum_algorithm: sha256
+            get_mime: false
+          register: publisher_target_hash
+
+        - name: Require exact byte identity before production creation
+          ansible.builtin.assert:
+            that:
+              - publisher_controller_hash.stat.isreg
+              - publisher_target_hash.stat.isreg
+              - publisher_controller_hash.stat.mode == '0600'
+              - publisher_target_hash.stat.mode == '0600'
+              - publisher_controller_hash.stat.size > 0
+              - publisher_controller_hash.stat.checksum == publisher_target_hash.stat.checksum
+
+        - name: Validate create-only resources with the production API
+          ansible.builtin.command:
+            argv: [k3s, kubectl, create, --dry-run=server, -f, "{{ publisher_target_file.path }}"]
+          changed_when: false
+
+        - name: Create owner-scoped publisher resources and suspended CronJob
+          ansible.builtin.command:
+            argv: [k3s, kubectl, create, -f, "{{ publisher_target_file.path }}"]
+          register: publisher_create
+          changed_when: true
+
+        - name: Verify effective publisher authorization before scheduling
+          ansible.builtin.command:
+            argv: "{{ ['k3s', 'kubectl'] + publisher_auth + ['-n', item.namespace, 'auth', 'can-i', item.verb, item.resource] }}"
+          loop: "{{ publisher_permissions }}"
+          register: publisher_permission
+          changed_when: false
+          failed_when: >-
+            publisher_permission.rc != item.rc or
+            (publisher_permission.stdout | trim) != ('yes' if item.rc == 0 else 'no')
+
+        - name: Verify live qualified source bytes and suspended scheduling before enable
+          ansible.builtin.command:
+            argv:
+              - python3
+              - -B
+              - -c
+              - |
+                import hashlib
+                import json
+                import subprocess
+                import sys
+                from pathlib import Path
+
+                def get_object(kind: str, name: str) -> dict:
+                    """Read one named object from the target API."""
+                    command = ["k3s", "kubectl", "-n", "documentation",
+                               "get", kind, name, "-o", "json"]
+                    return json.loads(subprocess.check_output(command))
+
+                manifest = json.loads(Path(sys.argv[1]).read_bytes())
+                expected = next(item for item in manifest["items"]
+                                if item["kind"] == "ConfigMap"
+                                and item["metadata"]["name"] == "sage-readiness-publisher")
+                expected_cronjob = next(item for item in manifest["items"]
+                                        if item["kind"] == "CronJob")
+                live = get_object("configmap", "sage-readiness-publisher")
+                cronjob = get_object("cronjob", "sage-readiness-publisher")
+                live_pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+                expected_pod = expected_cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+                actual = live["data"]["publisher.py"].encode("utf-8")
+                digest = hashlib.sha256(actual).hexdigest()
+                provenance = expected["metadata"]["annotations"]
+                if (live["data"] != expected["data"]
+                        or digest != provenance["sage.kalaxy3/publisher-source-sha256"]
+                        or any(live["metadata"].get("annotations", {}).get(key) != value
+                               for key, value in provenance.items())
+                        or any(cronjob["metadata"].get("annotations", {}).get(key) != value
+                               for key, value in provenance.items())
+                        or live_pod["serviceAccountName"] != expected_pod["serviceAccountName"]
+                        or len(live_pod["containers"]) != 1
+                        or live_pod["containers"][0]["image"] != expected_pod["containers"][0]["image"]
+                        or cronjob["spec"]["suspend"] is not True
+                        or cronjob.get("status", {}).get("active")):
+                    raise SystemExit("BLOCKED: live publisher source or suspension differs")
+                print("PASS exact live qualified collector SHA256 before scheduling", digest)
+              - "{{ publisher_target_file.path }}"
+          changed_when: false
+
+        - name: Enable the exact dedicated publisher after permission checks
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - -n
+              - documentation
+              - patch
+              - cronjob
+              - sage-readiness-publisher
+              - --type=merge
+              - '-p'
+              - '{"spec":{"suspend":false}}'
+          changed_when: true
+
+      always:
+        - name: Remove private target manifest
+          ansible.builtin.file:
+            path: "{{ publisher_target_file.path }}"
+            state: absent
+          when: publisher_target_file is defined and publisher_target_file.path is defined
+
+        - name: Remove private controller manifest
+          ansible.builtin.file:
+            path: "{{ publisher_controller_file.path }}"
+            state: absent
+          delegate_to: localhost
+          become: false
+          vars:
+            ansible_become: false
+          when: publisher_controller_file is defined and publisher_controller_file.path is defined
