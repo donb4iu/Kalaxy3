@@ -203,19 +203,23 @@ def api_json(
     token: str, method: str, path: str, issue_number: int,
     payload: dict | None = None,
 ) -> Any:
-    """Call one allowlisted GitHub issue-comment endpoint.
+    """Call one allowlisted GitHub Issue or issue-comment endpoint.
 
     Args:
         token: Job-scoped GITHUB_TOKEN, never a Projects credential.
         method: GET, POST, or PATCH.
-        path: Verified REST API path inside the issue-comment namespace.
+        path: Verified REST API path for a named Issue or its comments.
         issue_number: Governed Project-linked issue.
         payload: Optional JSON body.
     """
     list_path = rf"/issues/{issue_number}/comments(?:\?per_page=100&page=[1-9][0-9]?)?"
     allowed_list = re.fullmatch(list_path, path)
     allowed_edit = re.fullmatch(r"/issues/comments/[1-9][0-9]*", path)
-    if not allowed_list and not allowed_edit:
+    issue_read = (type(issue_number) is int and issue_number > 0
+                  and path == f"/issues/{issue_number}")
+    if issue_read and (method != "GET" or payload is not None):
+        raise EpisodeError("ISSUE_METADATA_READ_ONLY")
+    if not issue_read and not allowed_list and not allowed_edit:
         raise EpisodeError("UNAPPROVED_API_PATH")
     if method not in {"GET", "POST", "PATCH"}:
         raise EpisodeError("UNAPPROVED_API_METHOD")

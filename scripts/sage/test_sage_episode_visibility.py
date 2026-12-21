@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from sage_episode_visibility import (
     EpisodeError,
+    api_json,
     construct_event,
     find_comment,
     marker,
@@ -168,6 +169,31 @@ class EpisodeVisibilityTests(unittest.TestCase):
         api.return_value = [found, {**found, "id": 12}]
         with self.assertRaises(EpisodeError):
             find_comment("fixture-token", self.env["GITHUB_RUN_ID"] + "-1", 44)
+
+
+    @patch("sage_episode_visibility.urlopen")
+    def test_issue_metadata_transport_is_get_only(self, open_url: Any) -> None:
+        """Use a fixed read-only Issue path; deny any new write capability."""
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = b'{"number":44}'
+        self.assertEqual(api_json("fixture", "GET", "/issues/44", 44),
+                         {"number": 44})
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(request.full_url,
+                         "https://api.github.com/repos/donb4iu/Kalaxy3/issues/44")
+        self.assertIsNone(request.data)
+        open_url.reset_mock()
+        for method, path, payload in (
+            ("POST", "/issues/44", {}),
+            ("PATCH", "/issues/44", {"state": "closed"}),
+            ("GET", "/issues/44", {"state": "closed"}),
+            ("GET", "/issues/45", None),
+            ("GET", "/issues/44?unexpected=true", None),
+        ):
+            with self.subTest(method=method, path=path), self.assertRaises(EpisodeError):
+                api_json("fixture", method, path, 44, payload)
+        open_url.assert_not_called()
 
 
 if __name__ == "__main__":
