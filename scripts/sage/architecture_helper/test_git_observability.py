@@ -1,4 +1,8 @@
 import json
+from contextlib import contextmanager
+from io import BytesIO
+from typing import Any, Dict, Iterator
+from urllib.request import Request
 import subprocess
 import sys
 import tempfile
@@ -43,9 +47,9 @@ class GitProjectionTests(unittest.TestCase):
         self.assertIn('not reported',d['workspace_context'])
 
 
-    def test_episode_source_and_boundary(self) -> None:
-        """Accept only attributed production events for the configured issue."""
-        event = {
+    def event_comment(self) -> Dict[str, Any]:
+        """Return the attributed production episode fixture."""
+        return {
             "user": {"login": "github-actions[bot]", "type": "Bot"},
             "id": 123, "updated_at": "2026-11-07T05:18:02Z",
             "body": "\n".join([
@@ -63,6 +67,9 @@ class GitProjectionTests(unittest.TestCase):
                 "**Actions:** https://github.com/donb4iu/Kalaxy3/actions/runs/123456",
             ]),
         }
+    def test_episode_source_and_boundary(self) -> None:
+        """Accept only attributed production events for the configured issue."""
+        event = self.event_comment()
         parsed = g.episode_summary(event)
         self.assertEqual(parsed["status"], "observed")
         self.assertTrue(parsed["comment_url"].endswith("#issuecomment-123"))
@@ -88,6 +95,21 @@ class GitProjectionTests(unittest.TestCase):
         self.assertIsNone(item)
         self.assertIn("unavailable", state)
         api.assert_not_called()
+
+    def test_episode_chronology_and_ambiguity(self) -> None:
+        """Select by recorded event time, not last edit; reject duplicate IDs."""
+        event = self.event_comment()
+        older = {**event, "id": 124, "updated_at": "2026-12-19T12:00:00Z",
+                 "body": event["body"].replace("123456", "123455").replace(
+                     "2026-11-07T05:18:02Z", "2026-11-06T05:18:02Z")}
+        with patch.object(g, "api_json", return_value=[event, older]):
+            latest, state = g.observe_episode("donb4iu/Kalaxy3", "read-only")
+        self.assertEqual(state, "observed")
+        self.assertEqual(latest["episode_id"], "123456-1")
+        with patch.object(g, "api_json", return_value=[event, {**event, "id": 125}]):
+            latest, state = g.observe_episode("donb4iu/Kalaxy3", "read-only")
+        self.assertIsNone(latest)
+        self.assertIn("ambiguous", state)
 
     def test_episode_unavailable_is_not_work_disposition(self) -> None:
         """Render absence explicitly and retain authoritative navigation."""
@@ -140,5 +162,152 @@ class GitProjectionTests(unittest.TestCase):
                 denied = subprocess.run(command, text=True, capture_output=True)
                 self.assertNotEqual(denied.returncode, 0)
                 self.assertIn("unexpected static HTML", denied.stderr)
+
+    def work_issue(self, number: int = 44) -> Dict[str, Any]:
+        """Return an attributed fixture; private text must not be projected.
+
+        Args:
+            number: Linked GitHub Issue number.
+        """
+        return {
+            "id": number + 1000, "number": number,
+            "html_url": f"{g.WORK_ROOT}/issues/{number}",
+            "title": "Objective <script>unsafe()</script>", "state": "open",
+            "updated_at": "2026-12-20T18:00:00Z",
+            "assignees": [{"login": "example-user", "email": "PRIVATE_EMAIL"}],
+            "body": (
+                "## Other tasks\n- [ ] ignored\n"
+                "## Architect-approved Project/RACI Definition of Done\n"
+                "- [ ] PRIVATE_OBLIGATION\n"
+                "- [x] PRIVATE_COMPLETED\n"
+                "<!--\n- [ ] hidden\n-->\n"
+                "```text\n- [ ] code\n```\n"
+                "> - [ ] quotation\n"
+                "### Evidence\n- [X] PRIVATE_COMPLETED_2\n"
+                "## Notes\n- [ ] unrelated\n"
+            ),
+            "private_project_field": "PRIVATE_PROJECT_VALUE",
+        }
+
+    def test_literal_checklist_only(self) -> None:
+        """Count visible named-section checkboxes, never all task-like prose."""
+        body = self.work_issue()["body"]
+        self.assertEqual(g.checklist_counts(body),
+                         {"recorded": 3, "checked": 2, "unchecked": 1})
+        self.assertIsNone(g.checklist_counts("## Notes\n- [ ] task"))
+        self.assertIsNone(g.checklist_counts(None))
+        self.assertIsNone(g.checklist_counts(
+            "~~~md\n## Acceptance criteria\n- [ ] example\n~~~~"))
+        self.assertEqual(g.checklist_counts(
+            "## Acceptance criteria:\n- [x] checked"),
+            {"recorded": 1, "checked": 1, "unchecked": 0})
+
+    def test_minimal_issue_observation(self) -> None:
+        """Persist only bounded metadata, timestamp and literal counts."""
+        item = g.normalize_work_issue(self.work_issue(), 44)
+        self.assertEqual(item["issue_state"], "open")
+        self.assertEqual(item["assignees"], ["example-user"])
+        self.assertIsNotNone(g.utc_instant(item["retrieved_at_utc"]))
+        data = json.dumps(item)
+        self.assertNotIn("PRIVATE_", data)
+        self.assertNotIn('"body"', data)
+        self.assertNotIn('"project_status"', data)
+        markup = g.render_work_issue(item)
+        self.assertIn("1 unchecked of 3", markup)
+        self.assertIn("example-user", markup)
+        self.assertIn("&lt;script&gt;", markup)
+        self.assertNotIn("<script>", markup)
+        self.assertNotIn("PRIVATE_", markup)
+
+    def test_issue_identity_and_unknown_metadata(self) -> None:
+        """Reject wrong source identities and retain unknown assignment."""
+        raw = self.work_issue()
+        for invalid in (
+            {"html_url": "https://evil.invalid/issues/44"},
+            {"number": 43}, {"pull_request": {}}, {"id": True},
+            {"state": "done"}, {"updated_at": "invalid"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                g.normalize_work_issue({**raw, **invalid}, 44)
+        item = g.normalize_work_issue({**raw, "assignees": None}, 44)
+        self.assertIsNone(item["assignees"])
+        self.assertIn("not retrieved", g.render_work_issue(item))
+
+    def test_partial_read_does_not_invent_state(self) -> None:
+        """One missing Issue cannot fabricate disposition or block the others."""
+        def read(token: str, method: str, path: str,
+                 number: int) -> Dict[str, Any]:
+            """Emulate the fixed reader for these fixture inputs.
+
+            Args:
+                token: Synthetic test token.
+                method: Expected GET method.
+                path: Exact expected Issue path.
+                number: Expected Issue number.
+            """
+            self.assertEqual(token, "fixture-only")
+            self.assertEqual(method, "GET")
+            self.assertEqual(path, f"/issues/{number}")
+            if number == 45:
+                raise g.EpisodeError("fixture unavailable")
+            return self.work_issue(number)
+
+        with patch.object(g, "api_json", side_effect=read) as api:
+            items = g.observe_work_issues("donb4iu/Kalaxy3", "fixture-only")
+            self.assertEqual(api.call_count, 4)
+        self.assertEqual([i["issue_number"] for i in items], list(g.WORK_ISSUES))
+        self.assertEqual(items[2]["observation"], "unavailable")
+        self.assertNotIn("issue_state", items[2])
+        self.assertEqual(items[3]["observation"], "observed")
+        with patch.object(g, "api_json") as api:
+            missing = g.observe_work_issues("donb4iu/Kalaxy3", None)
+        api.assert_not_called()
+        self.assertTrue(all(i["observation"] == "unavailable" for i in missing))
+
+    def test_producer_preserves_decision_boundary(self) -> None:
+        """Even closed Issues and all checked boxes cannot invent approval."""
+        @contextmanager
+        def transport(request: Request, timeout: int) -> Iterator[BytesIO]:
+            """Supply fixture responses at the real bounded transport seam.
+
+            Args:
+                request: Actual repository reader request.
+                timeout: Bounded transport timeout.
+            """
+            self.assertEqual(request.get_method(), "GET")
+            self.assertEqual(timeout, 20)
+            if "/comments?" in request.full_url:
+                value = []
+            else:
+                number = int(request.full_url.rsplit("/", 1)[1])
+                value = self.work_issue(number)
+                if number == 44:
+                    value.update(state="closed",
+                                 body="## Acceptance criteria\n- [x] done")
+            yield BytesIO(json.dumps(value).encode())
+
+        with patch.object(g, "branch_snapshot", return_value=("a"*40, [])), \
+                patch.object(g, "github_prs", return_value=([], "available")), \
+                patch("sage_episode_visibility.urlopen", side_effect=transport) as api:
+            projection = g.make_projection(".", "donb4iu/Kalaxy3", "fixture")
+        self.assertEqual(api.call_count, 5)
+        self.assertEqual(projection["architect_decision_observation"], "not_established")
+        self.assertEqual(projection["project_disposition"], "not_retrieved")
+        self.assertIn("not independent acceptance", g.render(projection))
+        self.assertIn("Architect decision required:</strong> Not established",
+                      g.render(projection))
+        self.assertIn("0 unchecked of 1", g.render(projection))
+        self.assertIn(g.PROJECT_URL, g.render(projection))
+        with tempfile.TemporaryDirectory() as td:
+            g.publish(td, projection)
+            verifier = Path(__file__).resolve().parents[3] / (
+                "infrastructure/k3s-homelab/cloudflare/"
+                "verify-git-observability-artifact.py"
+            )
+            result = subprocess.run([sys.executable, str(verifier), td],
+                                    check=True, text=True, capture_output=True)
+            self.assertEqual(json.loads(result.stdout)["status"],
+                             "publication-input-validated")
+
 
 if __name__=='__main__':unittest.main()

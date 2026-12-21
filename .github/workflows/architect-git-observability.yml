@@ -21,7 +21,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
       - name: Validate projection builder
-        run: python3 -m unittest discover -s scripts/sage/architecture_helper -p test_git_observability.py
+        run: |
+          python3 -m unittest discover -s scripts/sage -p test_sage_episode_visibility.py
+          python3 -m unittest discover -s scripts/sage/architecture_helper -p test_git_observability.py
       - name: Produce shared Git state assets
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

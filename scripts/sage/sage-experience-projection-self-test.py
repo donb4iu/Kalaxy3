@@ -87,6 +87,7 @@ def render(helper: str, git: str) -> Dict[str, Any]:
     assert "grafana.example.invalid" in landing
     assert "https://github.com/users/donb4iu/projects/15" in landing
     assert ("git-activity.html" in landing) == (git != "absent")
+    assert ("Work disposition and decision evidence" in landing) == (git != "absent")
     return next(doc for doc in docs if doc["kind"] == "Deployment")
 
 
