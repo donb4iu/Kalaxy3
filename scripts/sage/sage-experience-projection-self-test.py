@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the actual experience template with all projection combinations."""
 
+from copy import deepcopy
 from itertools import product
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -255,11 +256,111 @@ def verify_continuous_readiness() -> None:
     print("PASS nine optional read-only mount cases; all other resources unchanged")
 
 
+def task_sequence(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Flatten normal execution blocks in their declared order.
+
+    Args:
+        tasks: Parsed Ansible task or block mappings.
+    """
+    sequence = []
+    for task in tasks:
+        if "block" in task:
+            sequence.extend(task_sequence(task["block"]))
+        else:
+            sequence.append(task)
+    return sequence
+
+
+def name_difference(left: List[str], right: List[str]) -> List[str]:
+    """Evaluate the Ansible difference contract for lists of resource names.
+
+    Args:
+        left: Names present on the existing workload.
+        right: Names explicitly owned by the experience.
+    """
+    return [name for name in left if name not in right]
+
+
+def reconciliation_accepts(deployment: Dict[str, Any],
+                           expressions: List[str]) -> bool:
+    """Evaluate the actual playbook ownership expressions on a fixture.
+
+    Args:
+        deployment: Existing rendered Deployment or a negative fixture.
+        expressions: Exact parsed native assert expressions.
+    """
+    env = Environment(undefined=StrictUndefined)
+    env.filters["difference"] = name_difference
+    return all(bool(env.compile_expression(expression)(
+        sage_live_deployment=deployment
+    )) for expression in expressions)
+
+
+def verify_reconciliation() -> None:
+    """Qualify repeat activation of every declared projection combination."""
+    source = TEMPLATE.with_name("deploy-sage-e2e.yml")
+    play = yaml.safe_load(source.read_text())[0]
+    sequence = task_sequence(play["tasks"])
+    names = [task.get("name") for task in sequence]
+    guard = "Require bounded nginx workload before replacing owned lists"
+    apply = "Apply experience ConfigMaps, Service and Ingress"
+    patch = "Atomically reconcile declared Deployment spec using JSON merge patch"
+    expressions = sequence[names.index(guard)]["ansible.builtin.assert"]["that"]
+    for helper, git, readiness in product(
+        ("absent", "retained", "supplied"),
+        ("absent", "retained", "supplied"), (False, True)
+    ):
+        docs = render_resources(helper, git, {
+            "sage_readiness_projection_enabled": readiness
+        })
+        deployment = next(doc for doc in docs if doc["kind"] == "Deployment")
+        assert reconciliation_accepts(deployment, expressions), (
+            "No reactivation of declared workload", helper, git, readiness
+        )
+    assert names.index(guard) < names.index(apply) < names.index(patch)
+    print("PASS all 18 declared existing workload shapes before experience apply")
+    verify_reconciliation_negatives(deployment, expressions)
+
+
+def verify_reconciliation_negatives(
+    deployment: Dict[str, Any], expressions: List[str]
+) -> None:
+    """Preserve the retired mount and reject every unowned workload fixture.
+
+    Args:
+        deployment: Rendered Deployment with continuous readiness enabled.
+        expressions: Exact native ownership assert expressions.
+    """
+    legacy = deepcopy(deployment)
+    spec = legacy["spec"]["template"]["spec"]
+    spec["volumes"].append({"name": "git-observability", "emptyDir": {}})
+    spec["containers"][0]["volumeMounts"].append({
+        "name": "git-observability", "mountPath": "/legacy"
+    })
+    assert reconciliation_accepts(legacy, expressions)
+    for unexpected in ("volume", "mount", "sidecar", "init"):
+        fixture = deepcopy(deployment)
+        spec = fixture["spec"]["template"]["spec"]
+        if unexpected == "volume":
+            spec["volumes"].append({"name": "unowned", "emptyDir": {}})
+        elif unexpected == "mount":
+            spec["containers"][0]["volumeMounts"].append({
+                "name": "unowned", "mountPath": "/unowned"
+            })
+        elif unexpected == "sidecar":
+            spec["containers"].append({"name": "unowned"})
+        else:
+            spec["initContainers"] = [{"name": "unowned"}]
+        assert not reconciliation_accepts(fixture, expressions), unexpected
+    print("PASS retired volume allowed; unowned volume, mount, sidecar and init denied")
+
+
 def main() -> int:
     """Run native projection and operational readiness cases."""
     verify_readiness_collection()
     verify_operational_readiness()
     verify_continuous_readiness()
+    verify_reconciliation()
     for helper, git in product(("absent", "retained", "supplied"), repeat=2):
         expected = {name for name, state in zip(KEYS, (helper, git))
                     if state != "absent"}
