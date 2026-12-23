@@ -1,0 +1,2 @@
+# Optional controller-only data-plane SDK. No hosted runtime dependency.
+boto3==1.40.45

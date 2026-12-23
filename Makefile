@@ -157,6 +157,7 @@ sage-evidence-self-test: sage-evidence-disclosure-guardrail
 .PHONY: sage-evidence-disclosure-guardrail
 sage-evidence-disclosure-guardrail:
 	$(PYTHON) scripts/sage/test_evidence_disclosure.py
+	$(PYTHON) scripts/sage/test_private_evidence.py
 
 sage-evidence-guardrail:
 	$(SAGE_EVIDENCE_GUARDRAIL)

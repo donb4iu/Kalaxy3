@@ -142,3 +142,25 @@ was observed. The existing Cloudflare validation playbook explicitly reports
 `authorized_mfa_access_verified: false` for machine-generated validation;
 MFA assurance requires a real authorized operator check rather than assuming
 Cloudflare's presence proves it.
+
+### Private evidence attestation (separately activated Auditor only)
+
+The private evidence audit receipt is a distinct canonical schema. It binds
+the exact versioned private custody receipt and findings digest to the
+Auditor's actual decision (accepted, qualified, or rejected). It is never
+a PR audit receipt, Architect bypass, or publication authority.
+
+By default the signing gateway refuses it. A separately governed activation
+of the independently administered Auditor controller may set
+`SAGE_PRIVATE_EVIDENCE_ENABLED=true` and
+`SAGE_PRIVATE_EVIDENCE_DESTINATION_SHA256` to the approved destination
+configuration digest. This requires the existing `sage-auditor` Transit key;
+the Architect controller may not activate private signing. An authenticated
+GET to `/v1/capabilities` observes the configured role and destination
+without creating an intent or requesting a signature. The normal one-time
+digest approval remains required, including revalidation at consumption.
+A capability response is not proof of independent identity administration.
+
+See the evidence publication process for storage qualification, private
+receipt preparation and verification. The repository public audit verifier
+continues to accept only its original PR-specific receipt contract.

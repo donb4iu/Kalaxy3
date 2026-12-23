@@ -19,6 +19,7 @@ from typing import Any, Final, Sequence
 
 
 from workflow.evidence_disclosure import observe_publication_destination
+from workflow.private_evidence import planning_readiness
 
 
 ROOT: Final = Path(__file__).resolve().parents[2]
@@ -196,6 +197,7 @@ def repository_snapshot(module: ModuleType) -> dict[str, Any]:
     return {
         "repository_root": str(ROOT),
         "publication_destination": planned_publication_destination(),
+        "private_custody": planning_readiness(ROOT),
         "branch": run_git("branch", "--show-current"),
         "head": run_git("rev-parse", "HEAD"),
         "head_subject": run_git("log", "-1", "--format=%s"),
@@ -473,7 +475,14 @@ def render_brief(
             "Observed publication destination (not release authority):",
             json.dumps(snapshot.get("publication_destination", {"visibility": "unknown"}), sort_keys=True),
             "",
+            "Private custody readiness (not upload or audit authority):",
+            json.dumps(snapshot.get("private_custody", {
+                "storage_readiness": "not-configured",
+                "upload_authorized": False,
+            }), sort_keys=True),
             "Preserve internal inputs locally. Do not relabel them as public.",
+            "Retain locally until separately approved protected custody is qualified.",
+            "Use sage-private-evidence.py for separately authorized custody.",
             "If public release is requested, generate a separate minimized public",
             "candidate and obtain explicit approval of its exact ZIP checksum.",
             "Unknown or incompatible audiences cannot authorize publication.",

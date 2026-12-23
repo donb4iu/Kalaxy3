@@ -1,6 +1,7 @@
 """Validated, fail-closed SAGE signing controller configuration."""
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -22,6 +23,7 @@ class Settings:
     sa_token_file: Path
     db_path: Path
     padding: str
+    private_evidence_destination: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -51,13 +53,23 @@ class Settings:
             raise ValueError("PR #61 requires RSA PKCS#1 v1.5 with SHA-256")
         if "/" in values["BAO_SIGN_KEY"] or "/" in values["BAO_K8S_ROLE"]:
             raise ValueError("OpenBao role and signing key must be simple names")
+        private = source.get("SAGE_PRIVATE_EVIDENCE_ENABLED", "false")
+        if private not in {"true", "false"}:
+            raise ValueError("Invalid private evidence activation setting")
+        destination = source.get("SAGE_PRIVATE_EVIDENCE_DESTINATION_SHA256", "")
+        if private == "true" and (
+            values["SAGE_SIGNER_ROLE"] != "auditor"
+            or values["BAO_SIGN_KEY"] != "sage-auditor"
+            or not re.fullmatch(r"[0-9a-f]{64}", destination)
+        ):
+            raise ValueError("Private evidence requires the Auditor Transit key and approved destination")
         return cls(
             team, values["CF_ACCESS_AUD"],
             values["SAGE_SIGNER_EMAIL"].casefold(),
             values["SAGE_SIGNER_ROLE"], bao,
             values["BAO_K8S_ROLE"], values["BAO_SIGN_KEY"],
             values["BAO_CA_BUNDLE"], Path(values["BAO_SA_TOKEN_FILE"]),
-            Path(values["SAGE_SIGN_DB"]), padding,
+            Path(values["SAGE_SIGN_DB"]), padding, destination if private == "true" else None,
         )
 
 

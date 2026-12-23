@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -91,6 +92,17 @@ def _is_evidence_candidate(path: Path, relative: str) -> bool:
         ):
             return False
         if identifier:
+            return True
+    # Private receipt, destination, and signature records are not Git evidence.
+    if path.stat().st_size <= 1024 * 1024:
+        try:
+            raw = path.read_bytes()
+            value = json.loads(raw) if raw.lstrip().startswith(b"{") else None
+        except (ValueError, UnicodeError):
+            value = None
+        if isinstance(value, dict) and str(value.get("schema", "")).startswith(
+            "sage-private-evidence-"
+        ):
             return True
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:

@@ -204,7 +204,18 @@
         "markdown/standards/kalaxy3-sage-legacy-evidence-projection-process.md",
         "scripts/sage/workflow/evidence_disclosure.py",
         "scripts/sage/workflow/github_inspect.py",
-        "scripts/sage/test_evidence_disclosure.py"
+        "scripts/sage/test_evidence_disclosure.py",
+        "scripts/sage/workflow/private_evidence.py",
+        "scripts/sage/sage-private-evidence.py",
+        "scripts/sage/requirements-private-evidence.txt",
+        "scripts/sage/test_private_evidence.py",
+        "scripts/sage/sage-remote-signing/sage_signing/private_receipt.py",
+        "scripts/sage/sage-remote-signing/tests/test_private_receipt.py",
+        "scripts/sage/sage-remote-signing/sage_signing/config.py",
+        "scripts/sage/sage-remote-signing/sage_signing/receipt_policy.py",
+        "scripts/sage/sage-remote-signing/sage_signing/server.py",
+        "scripts/sage/sage-remote-signing/tools/operator.py",
+        "scripts/sage/sage-remote-signing/README.md"
       ],
       "baseline_checks": [
         "make sage-index-check",
