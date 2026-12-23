@@ -151,8 +151,12 @@ sage-evidence-prepare:
 sage-evidence-check:
 	$(SAGE_EVIDENCE_ORCHESTRATOR) check
 
-sage-evidence-self-test:
+sage-evidence-self-test: sage-evidence-disclosure-guardrail
 	$(SAGE_EVIDENCE_ORCHESTRATOR) self-test
+
+.PHONY: sage-evidence-disclosure-guardrail
+sage-evidence-disclosure-guardrail:
+	$(PYTHON) scripts/sage/test_evidence_disclosure.py
 
 sage-evidence-guardrail:
 	$(SAGE_EVIDENCE_GUARDRAIL)

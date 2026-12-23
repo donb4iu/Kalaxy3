@@ -1,7 +1,7 @@
 {
     "schema_version": "1.0",
     "canonical_request_path": "markdown/templates/sage-evidence-generation-request.md",
-    "canonical_request_sha256": "fb57630dc72560ee6f816d852daea6a6459c30c410dfc44a417ff30659734063",
+    "canonical_request_sha256": "1fb59a3b28824624466f22f3273f80f32675c60df413c77c95f860d6db8f2a15",
     "standard_path": "markdown/standards/kalaxy3-sage-evidence-record-standard.md",
     "metadata_contract_path": "markdown/standards/sage-evidence-metadata-contract-v1.2.json",
     "record_template_path": "markdown/templates/sage-evidence-record-template.md",
@@ -26,8 +26,9 @@
         "Document security, rollback, rebuild, operations, and revalidation.",
         "Identify limitations, assumptions, evidence gaps, and confidence.",
         "Store artifacts under the permanent evidence ID and hash each file.",
+        "Resolve destination visibility during planning; preserve internal evidence outside public Git.",
         "Produce one package that passes the repository publisher check.",
-        "Return only the package and standard check and publish commands."
+        "Return only applicable standard commands; public release requires exact operator-approved package SHA-256."
     ],
     "plain_language_examples": [
         "Document what we just did.",

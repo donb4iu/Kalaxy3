@@ -31,6 +31,12 @@ from workflow.evidence_records import (
     REQUIRED_TEMPLATE_HEADINGS,
     STATIC_METADATA_ROWS,
 )
+from workflow.evidence_disclosure import (
+    observe_publication_destination,
+    require_publication_compatibility,
+    require_routine_evidence_scope,
+)
+from workflow.model import WorkflowError
 
 PACKAGE_SCHEMA_VERSION = "1.2"
 RECORD_SCHEMA_VERSION = "1.2"
@@ -1108,7 +1114,79 @@ def reconcile_evidence_catalog(repo: Path) -> list[str]:
 
 
 
-def package_check(package: Path, repo: Path | None = None) -> tuple[dict[str, Any], list[str]]:
+def publication_destination(repo: Path, remote: str) -> dict[str, Any]:
+    """Read the real Git push identity and provider visibility.
+
+    Args:
+        repo: Publisher checkout.
+        remote: Selected remote, which must be origin.
+    """
+    if remote != "origin":
+        raise SageError("Evidence publication is limited to the approved origin")
+    try:
+        return observe_publication_destination(
+            git(repo, "remote", "get-url", "--all", remote).splitlines(),
+            git(repo, "remote", "get-url", "--push", "--all", remote).splitlines(),
+        )
+    except WorkflowError as error:
+        raise SageError(
+            "Evidence disclosure blocked: destination unverified; retain package"
+        ) from error
+
+
+def release_receipt(
+    record: Path, repo: Path, remote: str, package_sha256: str,
+    approval: str | None = None, *, require_approval: bool = False,
+) -> dict[str, Any]:
+    """Require audience compatibility and bind release to exact ZIP bytes.
+
+    Args:
+        record: Validated extracted record.
+        repo: Publisher checkout.
+        remote: Approved Git remote.
+        package_sha256: Digest of the actual package snapshot.
+        approval: Operator-reviewed digest, if publishing.
+        require_approval: Whether repository mutation is requested.
+    """
+    metadata, _, _, _ = parse_frontmatter(record.read_text(encoding="utf-8"))
+    destination = publication_destination(repo, remote)
+    try:
+        require_publication_compatibility(metadata["classification"], destination)
+    except WorkflowError as error:
+        decision = {
+            "classification": metadata["classification"],
+            "package_sha256": package_sha256,
+            "destination": destination,
+            "decision": "blocked",
+            "recovery": "retain-local; route authorized public derivative to review",
+        }
+        raise SageError(
+            f"{error} Disclosure decision: {json.dumps(decision, sort_keys=True)}"
+        ) from error
+    if require_approval and approval != package_sha256:
+        raise SageError(
+            "Public release requires operator approval of the exact package "
+            "SHA-256 via --approve-public-sha256; no evidence mutation"
+        )
+    return {
+        "classification": metadata["classification"],
+        "package_sha256": package_sha256,
+        "operator_approved_package_sha256": approval,
+        "destination": destination,
+        "decision": "compatible",
+    }
+
+
+def package_check(
+    package: Path, repo: Path | None = None, *, structural_only: bool = False,
+) -> tuple[dict[str, Any], list[str]]:
+    """Validate candidate integrity and, unless explicitly local, its audience.
+
+    Args:
+        package: Evidence package path.
+        repo: Repository contract to validate, when provided.
+        structural_only: Permit private, non-publication qualification only.
+    """
     warnings: list[str] = []
     with tempfile.TemporaryDirectory(prefix="sage-package-") as td:
         temp = Path(td)
@@ -1120,23 +1198,53 @@ def package_check(package: Path, repo: Path | None = None) -> tuple[dict[str, An
         warnings.extend(validate_artifacts(payload, manifest))
         if repo is not None:
             ensure_repo_contract(repo, manifest)
+            if not structural_only:
+                release_receipt(
+                    payload / Path(*record_rel.parts), repo, "origin",
+                    sha256_file(package),
+                )
     return manifest, warnings
 
 
-def publish(package: Path, repo: Path, *, push: bool, remote: str) -> None:
+def publish(
+    package: Path, repo: Path, *, push: bool, remote: str,
+    approve_public_sha256: str | None = None,
+) -> None:
     with tempfile.TemporaryDirectory(prefix="sage-package-") as td:
         temp = Path(td)
-        manifest, payload = load_package(package, temp)
+        snapshot = temp / "input" / "approved.zip"
+        snapshot.parent.mkdir()
+        shutil.copyfile(package, snapshot)
+        package_digest = sha256_file(snapshot)
+        extraction = temp / "extracted"
+        extraction.mkdir()
+        manifest, payload = load_package(snapshot, extraction)
         validate_manifest(manifest)
         verify_payload_hashes(manifest, payload)
         record_rel = safe_relpath(manifest["record_path"], field="record_path")
         warnings = validate_record(payload / Path(*record_rel.parts), manifest, published=False)
         warnings.extend(validate_artifacts(payload, manifest))
         ensure_repo_contract(repo, manifest)
+        input_record = payload / Path(*record_rel.parts)
+        receipt = release_receipt(
+            input_record, repo, remote, package_digest,
+            approve_public_sha256, require_approval=True,
+        )
         ensure_clean_index(repo)
         fetch_and_require_up_to_date(repo, manifest["branch"], remote)
+        upstream = f"{remote}/{manifest['branch']}"
+        if git(repo, "rev-parse", "HEAD") != git(repo, "rev-parse", upstream):
+            raise SageError("Evidence release cannot include unrelated local commits")
+        # Reconcile after synchronization, before the first content mutation.
+        manifest["disclosure_receipt"] = release_receipt(
+            input_record, repo, remote, package_digest,
+            approve_public_sha256, require_approval=True,
+        )
+        if manifest["disclosure_receipt"]["destination"]["repository_id"] != receipt["destination"]["repository_id"]:
+            raise SageError("Evidence disclosure blocked: repository identity changed")
 
         implementation_paths = list(manifest["implementation_paths"])
+        require_routine_evidence_scope(repo, implementation_paths)
         implementation_sha: str
         if manifest["publication_mode"] == "split":
             changed = modified_for_paths(repo, implementation_paths)
@@ -1181,6 +1289,13 @@ def publish(package: Path, repo: Path, *, push: bool, remote: str) -> None:
                 implementation_sha,
                 remote,
             )
+            refreshed = release_receipt(
+                input_record, repo, remote, package_digest,
+                approve_public_sha256, require_approval=True,
+            )
+            if refreshed["destination"]["repository_id"] != receipt["destination"]["repository_id"]:
+                raise SageError("Evidence disclosure blocked: repository identity changed")
+            print("Public release reverified: " + json.dumps(refreshed, sort_keys=True))
             git(repo, "push", remote, manifest["branch"])
 
         status = git(repo, "status", "--porcelain=v1")
@@ -1236,7 +1351,7 @@ primary_subject: SAGE publisher
 project: Kalaxy3
 record_type: operations
 status: validated
-classification: internal
+classification: public
 work_session: SAGE publisher schema 1.2 self-test
 work_started_at: 2026-07-25T17:00:00-05:00
 work_completed_at: 2026-07-25T17:01:00-05:00
@@ -1322,7 +1437,7 @@ left the test repository clean.
 | **Primary subject** | SAGE publisher |
 | **Record type** | operations |
 | **Status** | validated |
-| **Classification** | internal |
+| **Classification** | public |
 | **Work session** | SAGE publisher schema 1.2 self-test |
 | **Started** | 2026-07-25T17:00:00-05:00 |
 | **Completed** | 2026-07-25T17:01:00-05:00 |
@@ -1647,7 +1762,21 @@ def self_test() -> None:
             for path in package_dir.rglob("*"):
                 if path.is_file():
                     zf.write(path, path.relative_to(package_dir).as_posix())
-        publish(package_zip, repo, push=True, remote="origin")
+        # A temporary bare remote is not a production publication destination.
+        # Supply a deterministic synthetic observer only within this test.
+        from unittest.mock import patch
+
+        synthetic_destination = {
+            "repository": "donb4iu/Kalaxy3",
+            "repository_id": 1,
+            "visibility": "public",
+            "observed_at": "2026-01-01T00:00:00+00:00",
+        }
+        with patch(__name__ + ".publication_destination", return_value=synthetic_destination):
+            publish(
+                package_zip, repo, push=True, remote="origin",
+                approve_public_sha256=sha256_file(package_zip),
+            )
         log = git(repo, "log", "--oneline", "-3")
         if "Add self-test SAGE evidence" not in log or "Apply self-test implementation" not in log:
             raise SageError("Self-test commits were not created")
@@ -1797,11 +1926,13 @@ def main() -> int:
 
     check_p = sub.add_parser("check", help="validate a package without changing Git")
     check_p.add_argument("package", type=Path)
+    check_p.add_argument("--structural-only", action="store_true", help="local integrity check only; no release eligibility")
     check_p.add_argument("--repo", help="repository path; defaults to current Git repository")
 
     publish_p = sub.add_parser("publish", help="validate, commit, and optionally push a package")
     publish_p.add_argument("package", type=Path)
     publish_p.add_argument("--repo", help="repository path; defaults to current Git repository")
+    publish_p.add_argument("--approve-public-sha256", help="explicit approval of exact public package bytes")
     publish_p.add_argument("--push", action="store_true", help="push the completed commits")
     publish_p.add_argument("--remote", default="origin")
 
@@ -1815,16 +1946,24 @@ def main() -> int:
         repo = ensure_repo_root(args.repo)
         package = args.package.expanduser().resolve()
         if args.command == "check":
-            manifest, warnings = package_check(package, repo)
-            print("SAGE package validation: PASS")
+            manifest, warnings = package_check(
+                package, repo, structural_only=args.structural_only,
+            )
+            if args.structural_only:
+                print("SAGE package structural validation: PASS; publication not qualified")
+            else:
+                print("SAGE package and destination validation: PASS; release approval still required")
             print(f"Evidence ID: {manifest['evidence_id']}")
             print(f"Record:      {manifest['record_path']}")
             for warning in warnings:
                 print(warning, file=sys.stderr)
             return 0
-        publish(package, repo, push=args.push, remote=args.remote)
+        publish(
+            package, repo, push=args.push, remote=args.remote,
+            approve_public_sha256=args.approve_public_sha256,
+        )
         return 0
-    except SageError as exc:
+    except (SageError, WorkflowError) as exc:
         print(f"SAGE publication failed: {exc}", file=sys.stderr)
         return 2
 

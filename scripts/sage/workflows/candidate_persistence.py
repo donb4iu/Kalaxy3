@@ -20,6 +20,8 @@ from workflow import (
     WorkflowError,
 )
 
+from workflow.evidence_disclosure import require_routine_evidence_scope
+
 WORKFLOW_ID = "sage.candidate-persistence"
 STATE_ROOT = Path(
     "~/.local/state/kalaxy3/sage-candidate-persistence"
@@ -221,6 +223,7 @@ def start(
     """Create one exact routine-Git persistence authorization."""
     resolved = repo.expanduser().resolve()
     declared = _paths(resolved, values)
+    require_routine_evidence_scope(resolved, declared)
     message = _message(commit_message)
     STATE_ROOT.mkdir(parents=True, exist_ok=True)
     state_dir = STATE_ROOT / datetime.now().strftime("%Y%m%d-%H%M%S-%f")

@@ -18,6 +18,9 @@ from types import ModuleType
 from typing import Any, Final, Sequence
 
 
+from workflow.evidence_disclosure import observe_publication_destination
+
+
 ROOT: Final = Path(__file__).resolve().parents[2]
 POLICY_PATH: Final = ROOT / "sage-evidence-policy.json"
 SECRET_PATTERNS: Final = (
@@ -171,10 +174,28 @@ def infer_contexts(
     return list(module.ordered_contexts(authority_map, selected))
 
 
+def planned_publication_destination() -> dict[str, Any]:
+    """Observe the destination before evidence generation, without egress.
+
+    Unknown destinations retain local-only status rather than acquiring
+    inferred publication authority.
+    """
+    try:
+        result = observe_publication_destination(
+            run_git("remote", "get-url", "--all", "origin").splitlines(),
+            run_git("remote", "get-url", "--push", "--all", "origin").splitlines(),
+        )
+    except (RuntimeError, subprocess.CalledProcessError, OSError):
+        return {"visibility": "unknown", "publication_authorized": False}
+    result["publication_authorized"] = False
+    return result
+
+
 def repository_snapshot(module: ModuleType) -> dict[str, Any]:
     """Collect non-destructive repository evidence."""
     return {
         "repository_root": str(ROOT),
+        "publication_destination": planned_publication_destination(),
         "branch": run_git("branch", "--show-current"),
         "head": run_git("rev-parse", "HEAD"),
         "head_subject": run_git("log", "-1", "--format=%s"),
@@ -447,6 +468,16 @@ def render_brief(
                 f"{terminal_count}"
             ),
             "",
+            "## Disclosure planning boundary",
+            "",
+            "Observed publication destination (not release authority):",
+            json.dumps(snapshot.get("publication_destination", {"visibility": "unknown"}), sort_keys=True),
+            "",
+            "Preserve internal inputs locally. Do not relabel them as public.",
+            "If public release is requested, generate a separate minimized public",
+            "candidate and obtain explicit approval of its exact ZIP checksum.",
+            "Unknown or incompatible audiences cannot authorize publication.",
+            "",
             "## Generator output contract",
             "",
             "Generate one schema 1.2 SAGE evidence package ZIP.",
@@ -457,13 +488,14 @@ def render_brief(
             "~/Downloads/<package>.zip",
             "```",
             "",
-            "Return only the package and these standard commands:",
+            "For internal-only qualification use check --structural-only.",
+            "Return the package and only applicable standard commands:",
             "",
             "```bash",
             "python3 scripts/sage/sage-publish.py check "
             "~/Downloads/<package>.zip",
             "python3 scripts/sage/sage-publish.py publish "
-            "~/Downloads/<package>.zip --push",
+            "~/Downloads/<package>.zip --push --approve-public-sha256 <approved-package-sha256>",
             "```",
             "",
             "Do not invent a separate metadata, navigation, "

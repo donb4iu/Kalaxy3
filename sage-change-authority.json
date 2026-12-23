@@ -201,7 +201,10 @@
         "scripts/sage/sage-legacy-evidence-project.py",
         "scripts/sage/sage-legacy-evidence-projection-guardrail.py",
         "markdown/standards/sage-legacy-evidence-projection-schema-v1.0.json",
-        "markdown/standards/kalaxy3-sage-legacy-evidence-projection-process.md"
+        "markdown/standards/kalaxy3-sage-legacy-evidence-projection-process.md",
+        "scripts/sage/workflow/evidence_disclosure.py",
+        "scripts/sage/workflow/github_inspect.py",
+        "scripts/sage/test_evidence_disclosure.py"
       ],
       "baseline_checks": [
         "make sage-index-check",
@@ -212,7 +215,8 @@
         "make sage-evidence-self-test",
         "make sage-evidence-guardrail",
         "python3 scripts/sage/sage-evidence-template-guardrail.py",
-        "python3 scripts/sage/sage-evidence-navigation-architecture-guardrail.py"
+        "python3 scripts/sage/sage-evidence-navigation-architecture-guardrail.py",
+        "make sage-evidence-disclosure-guardrail"
       ],
       "evidence_process": [
         "Apply the canonical evidence-generation request automatically; the requester need not enumerate SAGE mechanics.",
