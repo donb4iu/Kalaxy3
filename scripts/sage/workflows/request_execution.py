@@ -50,6 +50,7 @@ from workflow import (
     WorkflowError,
 )
 from workflow.diagnosis import classify_post_retrieval_continuation
+from workflow.evidence_disclosure import require_routine_evidence_scope
 from workflow.recovery import (
     RECOVERY_CONSUMPTION_NAME,
     RECOVERY_DECISION_NAME,
@@ -950,6 +951,7 @@ def _require_already_realized_authority(
     context.inspector.require_head(str(repository["head"]))
     context.inspector.require_upstream_equal()
 
+    require_routine_evidence_scope(context.repo, context.bundle.declared_paths)
     snapshot = context.inspector.snapshot()
     plan = context.bundle.manifest["operator_plan"]
     remote = str(plan["push_remote"])
@@ -2460,6 +2462,7 @@ def build_next_operator_proposal(context: ContinuationContext) -> Mapping[str, A
     next_boundary = next_operator_boundary(current)
     if next_boundary is None:
         return None
+    require_routine_evidence_scope(context.repo, context.state["declared_paths"])
     snapshot = context.inspector.snapshot()
     plan = context.state["operator_plan"]
     branch = str(context.state["repository_branch"])

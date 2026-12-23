@@ -98,6 +98,35 @@ The evidence generator MUST:
 The generator MUST NOT provide a custom unzip, Git add, commit, pull, or push
 workflow.
 
+## Evidence disclosure authority
+
+The current canonical publisher targets the public Kalaxy3 repository. At
+planning time the orchestrator MUST bind observed repository identity and
+visibility using `github.inspect`. A missing observation is unknown, not
+private. Local evidence generation may continue without release authority.
+
+Classification is sensitivity, not an access-control mechanism. Only an
+explicitly public-classified candidate with fresh verified destination
+visibility may proceed. Public release requires an operator-approved SHA-256
+of the exact package; classification alone is insufficient. Internal or
+unknown candidates remain outside Git. A public derivative is a separately
+reviewed package, not a reclassification of the retained original. Protected
+storage requires a separately established authority; this publisher does not
+create or configure it.
+
+The publisher MUST check compatibility before staging or copying payloads
+into Git, reconcile after synchronization, reject unrelated local commits,
+and re-observe actual fetch and push identity and visibility before pushing.
+The public publication manifest binds package digest, classification, approval,
+and the initial observed destination. Preserve the final re-observation in
+the terminal closeout. Structural-only qualification is permitted but never
+grants release eligibility. Ordinary engineering persistence must route
+canonical evidence records, evidence artifacts and SAGE packages back to this
+publisher, rather than exposing them in a public feature branch.
+
+This is a governed SAGE boundary, not a security control over arbitrary manual
+Git commands or content intentionally disguised as unrelated source code.
+
 ## Publisher responsibilities
 
 `scripts/sage/sage-publish.py` MUST:
@@ -236,7 +265,7 @@ python3 scripts/sage/sage-publish.py check \
 cd ~/dvlp/Kalaxy3
 python3 scripts/sage/sage-publish.py publish \
   ~/Downloads/<sage-package>.zip \
-  --push
+  --push --approve-public-sha256 <approved-package-sha256>
 ```
 
 ### Reconcile or verify navigation independently
@@ -276,7 +305,8 @@ Publication fails for:
 - catalog reconciliation failure;
 - duplicate permanent IDs;
 - stale generated catalog in `sage-index.py check`;
-- unsafe Git or push failure.
+- unsafe Git or push failure;
+- unverified destination identity, incompatible classification, or missing exact public release approval.
 
 Legacy deficiencies produce migration warnings rather than record deletion or
 unrelated publication failure, except duplicate IDs or unsafe paths.

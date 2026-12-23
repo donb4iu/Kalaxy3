@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .model import CommandSpec, WorkflowError
+from .evidence_disclosure import require_routine_evidence_scope
 from .runner import CommandRunner
 
 
@@ -144,6 +145,8 @@ class GitRepository:
                 "Branch creation requires explicit apply=True"
             )
         self.require_clean()
+        # Only an already published base may be pushed as a new branch.
+        self.require_synced(self.branch())
         self._git(
             f"Create feature branch {branch}",
             "switch",
@@ -179,6 +182,7 @@ class GitRepository:
 
         self.require_branch(branch)
         self.require_exact_paths(paths)
+        require_routine_evidence_scope(self.root, paths)
         self._git("Check diff whitespace", "diff", "--check")
         self._git(
             "Stage exact mutation scope",
@@ -204,6 +208,7 @@ class GitRepository:
             message,
         )
         commit = self.head("HEAD")
+        require_routine_evidence_scope(self.root, paths)
         self._git(
             f"Push {branch}",
             "push",

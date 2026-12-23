@@ -9,7 +9,7 @@ python3 scripts/sage/sage-publish.py check ~/Downloads/<package>.zip
 Publish and push:
 
 ```bash
-python3 scripts/sage/sage-publish.py publish ~/Downloads/<package>.zip --push
+python3 scripts/sage/sage-publish.py publish ~/Downloads/<package>.zip --push --approve-public-sha256 <approved-package-sha256>
 ```
 
 Reconcile all current and historical evidence:

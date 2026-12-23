@@ -84,16 +84,17 @@
         },
         {
             "primitive_id": "git.repository",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "module": "workflow.git",
             "symbol": "GitRepository",
             "side_effects": "fetch, exact-scope commit, and push",
             "idempotency": "clean synchronized state and exact path scope required",
             "logging": "delegated to command.run as git.repository events",
-            "failure_mode": "fail closed before or immediately after mutation",
+            "failure_mode": "fail closed before or immediately after mutation; classified evidence scope requires canonical publication",
             "tests": [
                 "temporary remote synchronization",
-                "exact-scope commit and push"
+                "exact-scope commit and push",
+                "canonical evidence and intact package routine persistence rejection"
             ],
             "maturity": "pilot"
         },
@@ -121,10 +122,10 @@
         },
         {
             "primitive_id": "github.inspect",
-            "version": "1.4.0",
+            "version": "1.5.0",
             "module": "workflow.github_inspect",
             "symbol": "GitHubInspector",
-            "side_effects": "read-only GitHub pull-request and exact-commit check-run inspection through fixed GET-only public REST endpoints",
+            "side_effects": "read-only GitHub pull-request and exact-commit check-run inspection through fixed GET-only public REST endpoints; exact repository identity and visibility observation",
             "idempotency": "deterministic for unchanged GitHub pull-request and check-run state",
             "logging": "caller records structured snapshot identity and verification outcome; raw HTTP response and credentials are not logged",
             "failure_mode": "transport failure, invalid response, ambiguous pull-request/check identity, base/head/SHA mismatch, truncated lookup, unverifiable merge state, missing/incomplete/failed required check, wrong check application, no coherent complete required check suite, or multiple complete successful required check suites fails closed; optional exact-PR lookup returns null only when no exact match exists; merged_at remains authoritative for affirmative merged state even when GitHub omits merge_commit_sha",
@@ -140,7 +141,8 @@
                 "missing or failed required check rejection",
                 "ambiguous single required check rejection",
                 "coherent exact-source check-suite convergence across duplicate check names",
-                "multiple complete successful required check-suite ambiguity rejection"
+                "multiple complete successful required check-suite ambiguity rejection",
+                "exact repository identity and consistent visibility readback"
             ],
             "maturity": "pilot",
             "capability_gap_receipt": "markdown/evidence-artifacts/SAGE-K3-OPERATING-CONTRACT-20260801-001/capability-gap-github-inspect.json"

@@ -589,7 +589,7 @@ python3 scripts/sage/sage-publish.py check \
 
 python3 scripts/sage/sage-publish.py publish \
   ~/Downloads/<sage-package>.zip \
-  --push
+  --push --approve-public-sha256 <approved-package-sha256>
 ```
 
 Do not invent a session-specific unzip, stage, commit, rebase, or push sequence.

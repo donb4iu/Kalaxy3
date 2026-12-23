@@ -14,7 +14,7 @@ from .model import WorkflowError
 _API_ROOT = "https://api." + "github.com"
 _API_VERSION = "2026-03-10"
 _ACCEPT = "application/vnd.github+json"
-_USER_AGENT = "Kalaxy3-SAGE-github.inspect/1.4.0"
+_USER_AGENT = "Kalaxy3-SAGE-github.inspect/1.5.0"
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -185,7 +185,8 @@ class GitHubInspector:
         pulls = f"/repos/{self.owner}/{self.repository}/pulls"
         checks_prefix = f"/repos/{self.owner}/{self.repository}/commits/"
         approved_checks = path.startswith(checks_prefix) and path.endswith("/check-runs")
-        if not path.startswith(pulls) and not approved_checks:
+        repository = f"/repos/{self.owner}/{self.repository}"
+        if path != repository and not path.startswith(pulls) and not approved_checks:
             raise WorkflowError("github.inspect rejected an unapproved endpoint")
         suffix = f"?{urlencode(dict(query))}" if query else ""
         request = Request(
@@ -210,6 +211,37 @@ class GitHubInspector:
             return json.loads(data.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise WorkflowError("github.inspect received invalid GitHub JSON") from error
+
+    def repository_visibility(self) -> dict[str, Any]:
+        """Read the exact repository identity and visibility without credentials.
+
+        Returns:
+            Provider-observed identity and visibility. Missing or conflicting
+            fields fail closed; a transport error is not evidence of privacy.
+        """
+        data = self._mapping(
+            self._request_json(f"/repos/{self.full_name}"),
+            "repository response",
+        )
+        identity = data.get("full_name")
+        number = data.get("id")
+        visibility = data.get("visibility")
+        private = data.get("private")
+        if (
+            not isinstance(identity, str)
+            or identity.casefold() != self.full_name.casefold()
+            or type(number) is not int
+            or number <= 0
+            or visibility not in ("public", "private", "internal")
+            or type(private) is not bool
+            or private != (visibility != "public")
+        ):
+            raise WorkflowError("github.inspect repository identity or visibility invalid")
+        return {
+            "repository": self.full_name,
+            "repository_id": number,
+            "visibility": visibility,
+        }
 
     @staticmethod
     def _mapping(value: object, label: str) -> Mapping[str, Any]:
