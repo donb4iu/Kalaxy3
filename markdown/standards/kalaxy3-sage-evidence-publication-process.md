@@ -349,3 +349,82 @@ commands. No session-specific Git procedure is required.
   navigation semantics are repository-owned and renderer-neutral.
 - Migration remains a reviewed activity; the indexer does not fabricate a
   compliant record from incomplete history.
+
+### Protected internal evidence custody and independent attestation
+
+Private custody is a separate destination, not a mode of public Git
+publication. Use the existing MinIO object store and the existing Auditor
+OpenBao Transit controller. The canonical package bytes and independent
+findings remain private. The private review receipt does not satisfy the
+Git PR audit-receipt contract, does not change the evidence package status,
+and does not authorize publication, historical replay, or deployment.
+
+At evidence planning, the orchestrator reports private custody readiness
+separately from public destination visibility. Without a separately approved
+protected destination and role-specific access, retain the package locally.
+Readiness observations never grant access or authorize an upload.
+
+The controller-only `scripts/sage/sage-private-evidence.py` supports:
+
+- `qualify`: read-only TLS-protected bucket versioning, object retention,
+  identity-only bucket policy (no bucket policy), and a version-bound,
+  non-sensitive canary. An unsigned GET must be denied. A separately
+  authenticated Auditor may also inspect the controller capability using
+  `qualify --auditor-url <approved Access application>`.
+- `retain`: after canonical structural validation of the unchanged internal
+  package and explicit approval of the exact destination and package SHA-256,
+  conditionally create the content-addressed object and verify its exact
+  version, bytes, retention, and anonymous denial. An existing exact object
+  is recovered without replacing it. If an upload response is uncertain,
+  reconcile the same destination and digest; never delete or alter evidence.
+- `retrieve`: using the separately administered Auditor read identity,
+  retrieve the exact version and revalidate the canonical evidence package.
+- `prepare-attestation`: after independent review of the retrieved evidence,
+  bind the actual findings digest and Auditor decision to the verified
+  custody receipt. This is unsigned and is not acceptance authority.
+- `verify`: re-read the exact object version; verify the findings digest and
+  canonical private receipt with the signature and Auditor public key from
+  an explicitly trusted admitted Git base. A qualified or rejected review
+  remains qualified or rejected; signing does not make findings favorable.
+
+The optional controller dependency is
+`scripts/sage/requirements-private-evidence.txt`. Use a separately
+maintained controller environment and SDK credential profiles; no access
+keys belong in command arguments, repository files, or evidence records.
+TLS must validate against approved trust; an approved private CA may be
+provided through the existing SDK CA bundle environment variable.
+
+**Activation remains separately governed.** Storage administration must
+establish an approved dedicated bucket with versioning and default retention,
+choose its retention period, create a non-sensitive versioned canary and
+qualify role-specific identity policies. The writer may create and verify
+objects; it must not administer the independent Auditor identity or bypass
+retention. The Auditor receives read access to the exact evidence versions,
+not write, delete, or administrative access. Anonymous and cross-role denial
+must be verified in the actual environment. Storage readback alone cannot
+prove those policies or independent administration. Do not use MinIO root
+credentials for either routine role.
+
+The approved destination JSON is kept outside Git and contains exactly:
+`schema` (sage-private-evidence-destination-v1), HTTPS `endpoint`, `bucket`,
+`canary_version`, `canary_sha256`, and `authority_reference` (a reference to
+the separate custody authorization, not a credential). Pin its exact
+SHA-256. The fixed canary key is `sage-private/qualification-canary`.
+The evidence planner observes using the operator-provisioned environment
+`SAGE_PRIVATE_CUSTODY_CONFIG`, `SAGE_PRIVATE_CUSTODY_SHA256`, and
+`SAGE_PRIVATE_CUSTODY_PROFILE`. It must not pass credentials into model
+context. The CLI uses the same destination and explicit `--profile` for
+each role. Private files are written outside Git with owner-only
+permissions. Keep private findings, custody receipt, audit receipt
+and signature sidecar together; do not submit them to public Git.
+
+Only an independently administered Auditor signing controller may enable
+`SAGE_PRIVATE_EVIDENCE_ENABLED=true` with
+`SAGE_PRIVATE_EVIDENCE_DESTINATION_SHA256` matching the separately approved
+destination configuration. Default is disabled. Use the existing
+Auditor Transit key, authenticated Access application, intent staging,
+and one-time exact-digest human confirmation. The existing
+`tools/operator.py` displays the private receipt and signs its exact bytes
+using that workflow. The private receipt is a distinct schema, so it cannot
+serve as a PR audit receipt or release approval. The authenticated capability
+readback grants neither signing nor custody authority.

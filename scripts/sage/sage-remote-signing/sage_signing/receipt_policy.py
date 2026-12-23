@@ -4,6 +4,10 @@ import json
 import re
 from typing import Any
 
+from sage_signing.private_receipt import (
+    AUDIT_SCHEMA, canonical_bytes, check_private_audit,
+)
+
 SCHEMA = "sage-pr-audit-receipt-v1"
 FIELDS = frozenset({
     "schema", "objective", "disposition", "signer_role", "reviewed_head",
@@ -27,12 +31,15 @@ def validate_evidence(value: Any) -> bool:
             and bool(DIGEST.fullmatch(value["sha256"])))
 
 
-def check_receipt(data: bytes, role: str) -> dict[str, Any]:
+def check_receipt(
+    data: bytes, role: str, *, private_destination: str | None = None,
+) -> dict[str, Any]:
     """Reject noncanonical receipts or dispositions outside signer authority.
 
     Args:
         data: Candidate canonical PR #61 JSON bytes.
         role: Isolated controller identity, architect or auditor.
+        private_destination: Approved private destination digest, or disabled.
     """
     if role not in {"architect", "auditor"} or len(data) > 65536:
         raise PermissionError("Invalid configured signing authority")
@@ -40,6 +47,26 @@ def check_receipt(data: bytes, role: str) -> dict[str, Any]:
         payload = json.loads(data)
     except (ValueError, UnicodeError) as error:
         raise ValueError("Malformed PR audit receipt") from error
+    if isinstance(payload, dict) and payload.get("schema") == AUDIT_SCHEMA:
+        if private_destination is None:
+            raise PermissionError("Private Auditor contract is not activated")
+        if canonical_bytes(payload) != data:
+            raise ValueError("Noncanonical private audit receipt")
+        receipt = check_private_audit(payload, role)
+        if receipt["custody"]["destination_sha256"] != private_destination:
+            raise PermissionError("Private receipt destination is not authorized")
+        return receipt
+    return check_pr_receipt(data, payload, role)
+
+
+def check_pr_receipt(data: bytes, payload: Any, role: str) -> dict[str, Any]:
+    """Preserve the original PR audit disposition contract.
+
+    Args:
+        data: Exact canonical candidate bytes.
+        payload: Parsed untrusted PR receipt.
+        role: Isolated signer role.
+    """
     if not isinstance(payload, dict) or set(payload) != FIELDS:
         raise ValueError("Unexpected receipt fields")
     encoded = (json.dumps(payload, sort_keys=True, separators=(",", ":"))

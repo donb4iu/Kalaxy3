@@ -59,6 +59,26 @@ def post_json(url: str, token: str, path: str,
     return result
 
 
+def display_receipt(receipt: dict[str, Any]) -> None:
+    """Display exact private receipt or existing PR review summary.
+
+    Args:
+        receipt: Parsed canonical audit receipt.
+    """
+    if receipt.get("schema") == "sage-private-evidence-audit-v1":
+        print("PRIVATE AUDIT (not publication approval)=",
+              json.dumps(receipt, sort_keys=True))
+    else:
+        print("REVIEW=", json.dumps({
+            "objective": receipt.get("objective"),
+            "disposition": receipt.get("disposition"),
+            "signer_role": receipt.get("signer_role"),
+            "reviewed_head": receipt.get("reviewed_head"),
+            "audit_evidence": receipt.get("audit_evidence"),
+            "bypass_reason": receipt.get("bypass_reason"),
+        }, sort_keys=True))
+
+
 def sign_receipt(file: Path, purpose: str, url: str) -> Path:
     """Obtain explicit terminal confirmation for exactly one receipt signature.
 
@@ -78,14 +98,7 @@ def sign_receipt(file: Path, purpose: str, url: str) -> Path:
         receipt = json.loads(data)
     except (ValueError, UnicodeError) as error:
         raise ValueError("Expected canonical SAGE audit receipt") from error
-    print("REVIEW=", json.dumps({
-        "objective": receipt.get("objective"),
-        "disposition": receipt.get("disposition"),
-        "signer_role": receipt.get("signer_role"),
-        "reviewed_head": receipt.get("reviewed_head"),
-        "audit_evidence": receipt.get("audit_evidence"),
-        "bypass_reason": receipt.get("bypass_reason"),
-    }, sort_keys=True))
+    display_receipt(receipt)
     token = cloudflare_token(url)
     staged = post_json(url, token, "/v1/intents", {
         "purpose": purpose, "receipt_bytes_b64": base64.b64encode(data).decode("ascii"),
@@ -103,6 +116,8 @@ def sign_receipt(file: Path, purpose: str, url: str) -> Path:
     })
     if signed.get("sha256") != digest:
         raise RuntimeError("Signed response digest mismatch")
+    if receipt.get("schema") == "sage-private-evidence-audit-v1":
+        signed["schema"] = "sage-private-evidence-signature-v1"
     return _save_result(file, signed)
 
 
