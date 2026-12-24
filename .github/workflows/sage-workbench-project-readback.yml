@@ -1,0 +1,73 @@
+name: SAGE Architect workbench Project readback qualification
+
+on:
+  push:
+    branches: ['qualification/sage-workbench-project-readback-20261221']
+    paths:
+      - '.github/workflows/sage-workbench-project-readback.yml'
+      - 'scripts/sage/sage_workbench_project_readback.py'
+      - 'scripts/sage/test_sage_workbench_project_readback.py'
+      - 'scripts/sage/workflow/projects_inspect.py'
+      - 'scripts/sage/workflow/github_inspect.py'
+  pull_request:
+    paths:
+      - '.github/workflows/sage-workbench-project-readback.yml'
+      - 'scripts/sage/sage_workbench_project_readback.py'
+      - 'scripts/sage/test_sage_workbench_project_readback.py'
+      - 'scripts/sage/workflow/projects_inspect.py'
+      - 'scripts/sage/workflow/github_inspect.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    name: Bounded Project readback fixture and trusted adapter tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise read-only adapter and artifact contract
+        run: |
+          python3 -B -m unittest discover -s scripts/sage -p test_projects_inspect.py
+          python3 -B -m unittest discover -s scripts/sage -p test_projects_ac5_read.py
+          python3 -B -m unittest discover -s scripts/sage -p test_sage_workbench_project_readback.py
+
+  live-readback:
+    name: Protected main-only bounded Project readback
+    needs: fixture
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'donb4iu/Kalaxy3' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: sage-projects-operations
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Observe existing linked Issues and Project status
+        env:
+          SAGE_PROJECTS_CREDENTIAL: ${{ secrets.SAGE_PROJECTS_CREDENTIAL }}
+        run: |
+          python3 -B scripts/sage/sage_workbench_project_readback.py \
+            --output "$RUNNER_TEMP/sage-workbench-project-readback.json"
+      - name: Preserve sanitized observation or partial readback
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sage-workbench-project-readback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sage-workbench-project-readback.json
+          retention-days: 14
+          if-no-files-found: warn
