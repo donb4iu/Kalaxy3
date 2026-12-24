@@ -21,6 +21,7 @@
 - [Kalaxy3 SAGE evidence-record standard 1.0](kalaxy3-sage-evidence-record-standard-1-0.md)
 - [Kubecost chart 3.2.1](kubecost-chart-3-2-1.md)
 - [Kubecost Installation](kubecost-installation.md)
+- [Longhorn NFS Backup](longhorn-nfs-backup.md)
 - [Longhorn, Kubecost,](longhorn-kubecost.md)
 - [MinIO Installation Evidence](minio-installation-evidence.md)
 - [Observability](observability.md)

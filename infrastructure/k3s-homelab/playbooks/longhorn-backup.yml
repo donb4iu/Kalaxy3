@@ -1,0 +1,87 @@
+---
+- name: Configure Longhorn application backups
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    backup_namespace: longhorn-system
+    backup_group: kalaxy3-protected
+    backup_url: "nfs://192.168.2.7:/export/nfs-hdd/longhorn-backups"
+
+    protected_claims:
+      - [kubecost, aggregator-db-storage-kubecost-aggregator-0]
+      - [kubecost, kubecost-local-store]
+      - [kubecost, persistent-configs-kubecost-aggregator-0]
+      - [observability, storage-loki-0]
+      - [openwebui, openwebui-data]
+      - [sage-runtime, sage-workflow-checkpoints]
+      - [sage, data-sage-neo4j-0]
+      - [sage-signing-architect, sage-architect-signing-intents]
+      - [sage-trust, data-sage-openbao-0]
+
+  tasks:
+    - name: Resolve protected persistent volumes
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        namespace: "{{ item[0] }}"
+        name: "{{ item[1] }}"
+      loop: "{{ protected_claims }}"
+      register: protected_pvcs
+
+    - name: Verify protected claims exist and are bound
+      ansible.builtin.assert:
+        that:
+          - item.resources | length == 1
+          - item.resources[0].status.phase == "Bound"
+      loop: "{{ protected_pvcs.results }}"
+
+    - name: Configure external NFS backup target
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: longhorn.io/v1beta2
+          kind: BackupTarget
+          metadata:
+            name: default
+            namespace: "{{ backup_namespace }}"
+          spec:
+            backupTargetURL: "{{ backup_url }}"
+            credentialSecret: ""
+            pollInterval: 5m0s
+
+    - name: Configure daily incremental backups
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: longhorn.io/v1beta2
+          kind: RecurringJob
+          metadata:
+            name: kalaxy3-daily-backup
+            namespace: "{{ backup_namespace }}"
+          spec:
+            name: kalaxy3-daily-backup
+            cron: "0 8 * * *"
+            task: backup
+            groups:
+              - "{{ backup_group }}"
+            retain: 7
+            concurrency: 1
+            labels:
+              cluster: kalaxy3
+
+    - name: Assign protected volumes to backup group
+      kubernetes.core.k8s:
+        state: patched
+        definition:
+          apiVersion: longhorn.io/v1beta2
+          kind: Volume
+          metadata:
+            name: "{{ item.resources[0].spec.volumeName }}"
+            namespace: "{{ backup_namespace }}"
+            labels:
+              recurring-job-group.longhorn.io/kalaxy3-protected: enabled
+      loop: "{{ protected_pvcs.results }}"
