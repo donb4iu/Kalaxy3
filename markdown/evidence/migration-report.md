@@ -18,6 +18,7 @@ inferred metadata was present in the original evidence.
 | [K3s API High Availability with kube-vip](../installation/k3s-api-ha-kube-vip.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
 | [K3s etcd Baseline Backup](../installation/k3s-etcd-baseline-backup-evidence.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
 | [Kubecost Installation and Verification](../installation/kalaxy3-kubecost-installation-and-verification.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
+| [Longhorn NFS Backup and Recovery](../installation/longhorn-nfs-backup-20261224.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
 | [Longhorn, Kubecost, and Intel Node Preparation](../installation/longhorn-kubecost-intel-node-preparation.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
 | [MinIO installation and Rebuild Guide](../installation/kalaxy3-minio-installation-evidence.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
 | [Observability and Kubecost Deployment](../installation/kalaxy3-observability-and-kubecost.md) | legacy-evidence | inferred | not-started | Curate title, summary, dates, and ownership |
@@ -46,6 +47,7 @@ inferred metadata was present in the original evidence.
 - CURATION: markdown/installation/kalaxy3-protected-ui-installation-evidence.md needs registry review
 - CURATION: markdown/installation/kalaxy3-traefik-dashboard-installation-evidence.md needs registry review
 - CURATION: markdown/installation/longhorn-kubecost-intel-node-preparation.md needs registry review
+- CURATION: markdown/installation/longhorn-nfs-backup-20261224.md needs registry review
 - CURATION: markdown/installation/old/amd64-nocloud-seed-helper.md needs registry review
 - CURATION: markdown/installation/old/flash.md needs registry review
 - CURATION: markdown/installation/old/ubuntu-installation-and-node-provisioning-v2.md needs registry review
@@ -67,6 +69,7 @@ inferred metadata was present in the original evidence.
 - LEGACY: markdown/installation/kalaxy3-protected-ui-installation-evidence.md indexed as legacy-evidence with inferred metadata
 - LEGACY: markdown/installation/kalaxy3-traefik-dashboard-installation-evidence.md indexed as legacy-evidence with inferred metadata
 - LEGACY: markdown/installation/longhorn-kubecost-intel-node-preparation.md indexed as legacy-evidence with inferred metadata
+- LEGACY: markdown/installation/longhorn-nfs-backup-20261224.md indexed as legacy-evidence with inferred metadata
 - LEGACY: markdown/installation/old/amd64-nocloud-seed-helper.md indexed as legacy-evidence with inferred metadata
 - LEGACY: markdown/installation/old/flash.md indexed as legacy-evidence with inferred metadata
 - LEGACY: markdown/installation/old/ubuntu-installation-and-node-provisioning-v2.md indexed as legacy-evidence with inferred metadata
