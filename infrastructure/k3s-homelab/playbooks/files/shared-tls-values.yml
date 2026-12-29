@@ -1,0 +1,30 @@
+---
+# Controller foundation only: no Issuer or Certificate objects are created.
+crds:
+  enabled: true
+  keep: true
+replicaCount: 1
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+webhook:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+cainjector:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
+    namespace: observability
+    labels:
+      release: kube-prometheus-stack
+    honorLabels: true

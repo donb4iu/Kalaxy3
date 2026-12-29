@@ -258,3 +258,10 @@
     - name: Run MinIO phase
       ansible.builtin.include_tasks: tasks/minio.yml
       when: selected_platform_phase in ['all', 'minio']
+
+    # Explicitly activated separately until the shared TLS slice is accepted.
+    - name: Run shared TLS certificate management phase
+      ansible.builtin.include_tasks: tasks/security-tls.yml
+      when: selected_platform_phase == 'shared_tls'
+      tags:
+        - shared-tls
