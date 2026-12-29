@@ -1,0 +1,126 @@
+---
+- name: Require exact signed archive identity
+  ansible.builtin.assert:
+    that:
+      - helm_chart_lock.charts.cert_manager.archive_sha256 is match('^[0-9a-f]{64}$')
+      - helm_chart_lock.charts.cert_manager.chart == 'oci://quay.io/jetstack/charts/cert-manager'
+      - helm_chart_lock.charts.cert_manager.version == '1.21.4'
+
+- name: Require existing observability platform
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - get
+      - crd
+      - servicemonitors.monitoring.coreos.com
+      - prometheusrules.monitoring.coreos.com
+  changed_when: false
+
+- name: Require existing Prometheus operator namespace
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - get
+      - namespace
+      - observability
+  changed_when: false
+
+- name: Create private TLS controller staging directory
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: kalaxy3-shared-tls-
+  register: tls_stage
+
+- name: Reconcile exact certificate management release
+  block:
+    - name: Download pinned cert-manager OCI chart
+      ansible.builtin.command: >-
+        {{ helm_binary }} pull oci://quay.io/jetstack/charts/cert-manager
+        --version v{{ helm_chart_lock.charts.cert_manager.version }}
+        --destination {{ tls_stage.path }}
+      environment: "{{ helm_environment }}"
+      changed_when: false
+
+    - name: Inspect downloaded archive checksum
+      ansible.builtin.stat:
+        path: "{{ tls_stage.path }}/cert-manager-v{{ helm_chart_lock.charts.cert_manager.version }}.tgz"
+        checksum_algorithm: sha256
+        get_checksum: true
+      register: tls_chart
+
+    - name: Require signature-qualified repository archive digest
+      ansible.builtin.assert:
+        that:
+          - tls_chart.stat.exists
+          - tls_chart.stat.checksum == helm_chart_lock.charts.cert_manager.archive_sha256
+
+    - name: Stage reviewed cert-manager values and rules
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/{{ item }}"
+        dest: "{{ tls_stage.path }}/{{ item }}"
+        mode: '0600'
+      loop:
+        - shared-tls-values.yml
+        - shared-tls-alerts.yml
+
+    - name: Install cert-manager from exact verified OCI chart archive
+      ansible.builtin.command: >-
+        {{ helm_binary }} upgrade --install cert-manager
+        {{ tls_stage.path }}/cert-manager-v{{ helm_chart_lock.charts.cert_manager.version }}.tgz
+        --version {{ helm_chart_lock.charts.cert_manager.version }}
+        --namespace cert-manager --create-namespace
+        --values {{ tls_stage.path }}/shared-tls-values.yml
+        --reset-values --atomic --wait --wait-for-jobs --timeout 10m
+        --description oci://quay.io/jetstack/charts/cert-manager
+      environment: "{{ helm_environment }}"
+      changed_when: true
+
+    - name: Apply managed TLS monitoring rules
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - apply
+          - -f
+          - "{{ tls_stage.path }}/shared-tls-alerts.yml"
+      changed_when: true
+
+    - name: Verify deployment rollout readiness
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - -n
+          - cert-manager
+          - rollout
+          - status
+          - "deployment/{{ item }}"
+          - --timeout=180s
+      loop:
+        - cert-manager
+        - cert-manager-webhook
+        - cert-manager-cainjector
+      changed_when: false
+
+    - name: Verify certificate API establishment
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - wait
+          - --for=condition=Established
+          - "--timeout=120s"
+          - "crd/{{ item }}"
+      loop:
+        - certificates.cert-manager.io
+        - certificaterequests.cert-manager.io
+        - issuers.cert-manager.io
+        - clusterissuers.cert-manager.io
+      changed_when: false
+  always:
+    - name: Remove private TLS controller staging directory
+      ansible.builtin.file:
+        path: "{{ tls_stage.path }}"
+        state: absent

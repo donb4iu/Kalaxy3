@@ -214,6 +214,7 @@ syntax:
 	$(ANSIBLE) playbooks/phases/phase-04-ui.yml --syntax-check
 	$(ANSIBLE) playbooks/phases/phase-05-observability.yml --syntax-check
 	$(ANSIBLE) playbooks/validate-radar.yml --syntax-check
+	$(ANSIBLE) playbooks/phases/phase-shared-tls.yml --syntax-check
 	$(ANSIBLE) playbooks/phases/phase-06-minio.yml --syntax-check
 
 # Convenience target only after every phase has been tested independently.
@@ -246,3 +247,7 @@ grafana-operations-render:
 		playbooks/validate-grafana-operations.yml \
 		--extra-vars ansible_become=false
 # END KALAXY3 GRAFANA OPERATIONS
+
+.PHONY: shared-tls-deploy
+shared-tls-deploy: cluster-guardrails
+	$(ANSIBLE) playbooks/phases/phase-shared-tls.yml
