@@ -5,10 +5,21 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft]
   workflow_dispatch:
+  schedule:
+    - cron: '47 */2 * * *'
+  issues:
+    types: [opened, edited, closed, reopened, assigned, unassigned]
+  pull_request_review:
+    types: [submitted, dismissed]
+  workflow_run:
+    workflows: ['SAGE Architect workbench Project readback qualification']
+    branches: [main]
+    types: [completed]
 permissions:
   contents: read
   pull-requests: read
   issues: read
+  actions: read
 concurrency:
   group: architect-git-observability
   cancel-in-progress: false
@@ -21,13 +32,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
       - name: Validate projection builder
+        env:
+          PYTHONPATH: scripts/sage:scripts/sage/architecture_helper
         run: |
           python3 -m unittest discover -s scripts/sage -p test_sage_episode_visibility.py
           python3 -m unittest discover -s scripts/sage/architecture_helper -p test_git_observability.py
+          python3 -m unittest discover -s scripts/sage/architecture_helper -p test_work_evidence.py
+          python3 -m unittest discover -s scripts/sage/architecture_helper -p test_workbench_sync.py
       - name: Produce shared Git state assets
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/sage/architecture_helper/git_observability.py --repo . --out "$RUNNER_TEMP/architect-git-projection"
+        run: python3 scripts/sage/architecture_helper/git_observability.py --repo . --out "$RUNNER_TEMP/architect-git-projection" --linked-evidence
       - name: Store immutable publication candidate
         uses: actions/upload-artifact@v4
         with:

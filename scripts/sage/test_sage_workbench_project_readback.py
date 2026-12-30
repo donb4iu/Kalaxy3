@@ -86,6 +86,17 @@ class WorkbenchReadbackTests(unittest.TestCase):
         self.assertEqual(receipt["publication_authority"], "none")
 
     @patch("sage_workbench_project_readback.inspect_issue_work_item")
+    def test_scheduled_main(self, inspect: Mock) -> None:
+        """Schedule retains the same protected main-only contract."""
+        inspect.side_effect = self.valid_response
+        env = {**self.env, 'GITHUB_EVENT_NAME': 'schedule'}
+        self.assertEqual(readback.create_receipt(env)['coverage']['observed'], 4)
+        inspect.reset_mock()
+        with self.assertRaises(readback.ReadbackError):
+            readback.create_receipt({**env, 'GITHUB_REF': 'refs/heads/untrusted'})
+        inspect.assert_not_called()
+
+    @patch("sage_workbench_project_readback.inspect_issue_work_item")
     def test_minimal_payload(self, inspect: Mock) -> None:
         """Exclude credentials, bodies, arbitrary metadata and assignees."""
         inspect.side_effect = self.valid_response
