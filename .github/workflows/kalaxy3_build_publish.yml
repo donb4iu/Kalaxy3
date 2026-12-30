@@ -6,6 +6,10 @@ on:
       - "**"
     paths-ignore:
       - "docs/**"
+  workflow_run:
+    workflows: ['Architect Git observability projection']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       operation:
@@ -37,12 +41,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: kalaxy3-main-writer
+  group: ${{ github.event_name == 'workflow_run' && 'kalaxy3-workbench-publication' || 'kalaxy3-main-writer' }}
   cancel-in-progress: false
 
 jobs:
   sage-governance:
     name: SAGE source governance
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -490,3 +495,57 @@ jobs:
           name: sage-signer-stage-receipt-${{ github.sha }}
           path: ${{ runner.temp }}/sage-signer-stage-receipt.json
           if-no-files-found: error
+
+  prepare-workbench-publication:
+    name: Prepare Architect workbench publication
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.repository == 'donb4iu/Kalaxy3'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out trusted publication source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate publication preparation
+        run: python3 -m unittest discover -s scripts/sage/architecture_helper -p test_workbench_publication.py
+      - name: Download exact successful observation
+        uses: actions/download-artifact@v4
+        with:
+          name: architect-git-observability-${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/workbench-publication
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Verify publication assets
+        shell: bash
+        run: |
+          python3 infrastructure/k3s-homelab/cloudflare/verify-git-observability-artifact.py "$RUNNER_TEMP/workbench-publication"
+          python3 scripts/sage/architecture_helper/workbench_publication.py "$RUNNER_TEMP/workbench-publication"
+      - name: Stage qualified Architect handoff
+        id: handoff
+        uses: actions/upload-artifact@v4
+        with:
+          name: architect-workbench-publication-${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/workbench-publication/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Record browser handoff
+        env:
+          ARTIFACT_URL: ${{ steps.handoff.outputs.artifact-url }}
+          ARTIFACT_DIGEST: ${{ steps.handoff.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          {
+            echo '### Qualified Architect workbench publication'
+            printf 'Download: %s\n\n' "$ARTIFACT_URL"
+            printf 'Archive SHA-256: `%s`\n\n' "$ARTIFACT_DIGEST"
+            echo 'Controller deployment/Architect approval not performed.'
+          } >> "$GITHUB_STEP_SUMMARY"
