@@ -40,11 +40,12 @@ def runtime_binding(environment: Mapping[str, str]) -> dict[str, str]:
     """
     expected = {
         "GITHUB_ACTIONS": "true",
-        "GITHUB_EVENT_NAME": "workflow_dispatch",
         "GITHUB_REF": "refs/heads/main",
         "GITHUB_REPOSITORY": REPOSITORY,
         "GITHUB_WORKFLOW": WORKFLOW,
     }
+    if environment.get('GITHUB_EVENT_NAME') not in {'workflow_dispatch', 'schedule'}:
+        raise ReadbackError('Trusted main-branch qualification required')
     if any(environment.get(key) != value for key, value in expected.items()):
         raise ReadbackError("Trusted main-branch qualification required")
     bindings = {

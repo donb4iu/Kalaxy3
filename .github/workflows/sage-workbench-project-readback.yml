@@ -17,6 +17,8 @@ on:
       - 'scripts/sage/workflow/projects_inspect.py'
       - 'scripts/sage/workflow/github_inspect.py'
   workflow_dispatch:
+  schedule:
+    - cron: '17 */2 * * *'
 
 permissions:
   contents: read
@@ -44,7 +46,7 @@ jobs:
   live-readback:
     name: Protected main-only bounded Project readback
     needs: fixture
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'donb4iu/Kalaxy3' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.repository == 'donb4iu/Kalaxy3' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: sage-projects-operations

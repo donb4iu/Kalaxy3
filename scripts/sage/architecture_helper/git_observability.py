@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sage_episode_visibility import EpisodeError, api_json
+from work_evidence import associate, render_association
+from workbench_sync import observe_sync, render_sync
 
 
 def run(repo, *args):
@@ -452,6 +454,8 @@ def render(data: Dict[str, Any]) -> str:
             '<p>Projection retrieved: ' + observed + '. Git baseline: '
             + baseline + '.</p>' + render_work_issues(data)
             + render_episode(data)
+            + render_association(data)
+            + render_sync(data)
             + '<p><strong>Live authorities:</strong> <a href="' + WORK_ROOT
             + '/issues">Issues</a> · <a href="' + WORK_ROOT
             + '/pulls">Pull requests</a> · <a href="' + WORK_ROOT
@@ -498,8 +502,29 @@ def publish(out: Union[Path, str], projection: Dict[str, Any]) -> List[str]:
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--repo',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--repository',default=os.getenv('GITHUB_REPOSITORY'));p.add_argument('--no-github-api',action='store_true')
+    p.add_argument('--linked-evidence', action='store_true')
+    p.add_argument('--private-project-readback', type=Path)
+    p.add_argument('--evidence-pr', type=int)
+    p.add_argument('--evidence-dir', type=Path)
+    p.add_argument('--project-readback', type=Path)
     args=p.parse_args();token=None if args.no_github_api else os.getenv('GH_TOKEN') or os.getenv('GITHUB_TOKEN')
     data=make_projection(args.repo,args.repository,token)
+    if args.linked_evidence:
+        if args.repository != 'donb4iu/Kalaxy3' or args.no_github_api:
+            p.error('Linked evidence requires Kalaxy3 GitHub access')
+        data['workbench_sync'] = observe_sync(
+            token, args.private_project_readback)
+    elif args.private_project_readback:
+        p.error('Private Project readback requires linked evidence')
+    if args.evidence_pr is not None:
+        if (args.evidence_pr <= 0 or not args.evidence_dir
+                or not args.project_readback or args.no_github_api
+                or args.repository != 'donb4iu/Kalaxy3'):
+            p.error('Evidence inputs require the Kalaxy3 repo and paths')
+        data['work_evidence'] = associate(
+            args.evidence_pr, token, args.evidence_dir,
+            args.project_readback)
+        data['publication_authority'] = 'none'
     print(json.dumps({'status':'PROJECTED_NOT_GOVERNED','assets':publish(args.out,data),'main_sha':data['main_sha'],'branch_count':len(data['branches']),'git_status':data['git_status'],'pr_status':data['pr_status']},indent=2))
 
 if __name__=='__main__':main()
