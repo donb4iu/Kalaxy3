@@ -1,0 +1,31 @@
+---
+- name: Render {{ https_stage }}
+  ansible.builtin.command:
+    argv: ["{{ ansible_playbook_python }}", "{{ helper }}", "{{ https_stage }}"]
+  register: https_resources
+  changed_when: false
+
+- name: Server-side admission dry-run {{ https_stage }}
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['apply', '--server-side', '--dry-run=server', '--field-manager=kalaxy3-shared-pki', '-f', '-'] }}"
+    stdin: "{{ https_resources.stdout }}"
+  changed_when: false
+
+- name: Reconcile {{ https_stage }}
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['apply', '--server-side', '--field-manager=kalaxy3-shared-pki', '-f', '-'] }}"
+    stdin: "{{ https_resources.stdout }}"
+  register: https_apply
+  changed_when: "'serverside-applied' in https_apply.stdout"
+
+- name: Wait for scoped issuer
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['-n', 'openwebui', 'wait', '--for=condition=Ready', 'issuer/kalaxy3-openwebui', '--timeout=120s'] }}"
+  changed_when: false
+  when: https_stage == 'identity'
+
+- name: Wait for verified certificate issuance
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['-n', 'openwebui', 'wait', '--for=condition=Ready', 'certificate/kalaxy3-openwebui', '--timeout=180s'] }}"
+  changed_when: false
+  when: https_stage == 'certificate'
