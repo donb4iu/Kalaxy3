@@ -33,6 +33,89 @@
   changed_when: false
   when: install_minio | bool
 
+- name: Read existing MinIO StatefulSet without secrets
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, minio, get, statefulset, minio,
+           --ignore-not-found, -o, json]
+  register: minio_tls_existing
+  changed_when: false
+  when: install_minio | bool
+  no_log: true
+
+- name: Verify existing MinIO certificate is ready
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, minio, wait,
+           --for=condition=Ready, certificate/kalaxy3-minio-server,
+           --timeout=30s]
+  changed_when: false
+  when: install_minio | bool
+
+- name: Verify MinIO TLS Secret and service trust bundle exist
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, minio, get,
+           secret/kalaxy3-minio-server-tls, configmap/kalaxy3-service-ca,
+           -o, name]
+  changed_when: false
+  when: install_minio | bool
+
+- name: Verify original MinIO filesystem is mounted on each storage node
+  ansible.builtin.command:
+    argv: [findmnt, --mountpoint, "{{ minio_mount_path }}",
+           --types, xfs, --noheadings, --output, SOURCE]
+  delegate_to: "{{ item }}"
+  become: true
+  loop: "{{ groups['minio_nodes'] }}"
+  changed_when: false
+  when: install_minio | bool
+
+- name: Inspect MinIO transport before applying a changed pod template
+  when:
+    - install_minio | bool
+    - minio_tls_existing.stdout | trim | length > 0
+  block:
+    - name: Identify the current MinIO peer transport
+      ansible.builtin.set_fact:
+        minio_tls_current: "{{ minio_tls_existing.stdout | from_json }}"
+      no_log: true
+
+    - name: Reject unknown MinIO peer transport
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('http://minio-{0...4}.minio-headless.minio.svc.cluster.local/data'
+            in minio_tls_current.spec.template.spec.containers[0].args)
+            or
+            ('https://minio-{0...4}.minio-headless.minio.svc.cluster.local/data'
+            in minio_tls_current.spec.template.spec.containers[0].args)
+
+    - name: Require an intentional coordinated stop for HTTP migration
+      when: >-
+        'http://minio-{0...4}.minio-headless.minio.svc.cluster.local/data'
+        in minio_tls_current.spec.template.spec.containers[0].args
+      block:
+        - name: Read remaining MinIO pods
+          ansible.builtin.command:
+            argv: [k3s, kubectl, -n, minio, get, pods,
+                   -l, app=minio, -o, name]
+          register: minio_tls_pods
+          changed_when: false
+
+        - name: Prevent mixed HTTP and HTTPS peers or unsafe PVC deletion
+          ansible.builtin.assert:
+            that:
+              - minio_tls_current.spec.replicas | int == 0
+              - minio_tls_pods.stdout | trim | length == 0
+              - >-
+                (minio_tls_current.spec.persistentVolumeClaimRetentionPolicy
+                | default({})).whenScaled | default('Retain') == 'Retain'
+              - >-
+                (minio_tls_current.spec.persistentVolumeClaimRetentionPolicy
+                | default({})).whenDeleted | default('Retain') == 'Retain'
+            fail_msg: >-
+              HTTP-to-HTTPS migration requires coordinated maintenance:
+              retain PVCs, stop all five MinIO pods, then run this phase.
+              No automatic scale-down is performed.
+
 - name: Label MinIO nodes
   ansible.builtin.command:
     argv:
