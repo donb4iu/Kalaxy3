@@ -1,0 +1,60 @@
+---
+- name: Reconcile permanent internal OpenWebUI HTTPS entry
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    kubectl_argv:
+      - kubectl
+      - --kubeconfig
+      - "{{ lookup('ansible.builtin.env', 'HOME') }}/dvlp/Kalaxy3/infrastructure/k3s-homelab/kubeconfig-kalaxy3.yaml"
+      - --context
+      - default
+    helper: "{{ playbook_dir }}/../scripts/openwebui_https.py"
+  tasks:
+    - name: Reconcile ordered service PKI and ingress resources
+      ansible.builtin.include_tasks: tasks/openwebui-https-resource.yml
+      loop:
+        - identity
+        - certificate
+        - ingress
+      loop_control:
+        loop_var: https_stage
+
+    - name: Verify private CA and anonymous access denial over HTTPS
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ helper }}", verify]
+      register: https_observation
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: https_observation.rc == 0
+
+    - name: Report observed endpoint evidence
+      ansible.builtin.debug:
+        msg: "{{ https_observation.stdout | from_json }}"
+
+- name: Manage private name on the Mac controller when explicitly requested
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [never, controller_dns]
+  tasks:
+    - name: Check existing hosts entries for conflicting routing
+      ansible.builtin.command:
+        argv: [grep, -E, '(^|[[:space:]])openwebui\.kalaxy3\.home\.arpa([[:space:]]|$)', /etc/hosts]
+      register: hosts_entry
+      changed_when: false
+      failed_when: hosts_entry.rc not in [0, 1]
+
+    - name: Refuse conflicting local DNS configuration
+      ansible.builtin.assert:
+        that:
+          - hosts_entry.rc == 1 or hosts_entry.stdout_lines == ['192.168.2.20 openwebui.kalaxy3.home.arpa']
+
+    - name: Persist the approved controller hostname
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: '192.168.2.20 openwebui.kalaxy3.home.arpa'
+        state: present
+      become: true
