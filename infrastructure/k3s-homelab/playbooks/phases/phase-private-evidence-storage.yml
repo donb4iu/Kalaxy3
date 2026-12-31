@@ -1,0 +1,39 @@
+---
+- name: Reconcile approved private evidence storage only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_become: false
+  tasks:
+    - name: Require explicit storage activation authority and approved inputs
+      ansible.builtin.assert:
+        that:
+          - private_evidence_activate | default('') == 'sage-private-evidence'
+          - private_evidence_ca_file is defined
+          - private_evidence_output is defined
+          - private_evidence_authority is defined
+          - private_evidence_python is defined
+        fail_msg: "Explicit storage activation and controller prerequisites required"
+    - name: Reconcile bucket and protected canary via scoped OpenBao access
+      ansible.builtin.command:
+        argv:
+          - "{{ private_evidence_python }}"
+          - "{{ playbook_dir }}/../../scripts/private-evidence-storage.py"
+          - --ca
+          - "{{ private_evidence_ca_file }}"
+          - --output
+          - "{{ private_evidence_output }}"
+          - --authority
+          - "{{ private_evidence_authority }}"
+          - --activate
+          - "{{ private_evidence_activate }}"
+      register: custody_storage
+      changed_when: (custody_storage.stdout | from_json).changed | bool
+      no_log: true
+      when: not ansible_check_mode
+    - name: Report non-secret administrative storage qualification
+      ansible.builtin.debug:
+        msg: "{{ custody_storage.stdout | from_json }}"
+      when: not ansible_check_mode

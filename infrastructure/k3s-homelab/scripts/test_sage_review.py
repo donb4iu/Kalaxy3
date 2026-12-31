@@ -43,6 +43,41 @@ class ReviewTests(unittest.TestCase):
                 review.retrieve()
             self.assertIn("delete", cli.call_args.args[0])
 
+    def test_candidate_scope(self) -> None:
+        """Use only the approved branch, base and exact changed paths."""
+        base = "a" * 40
+        with patch.object(review, "git", side_effect=[
+            "feature/example\n", base + "\n", "file.py\x00", "exact diff",
+        ]):
+            self.assertEqual(
+                review.candidate("feature/example", base, ["file.py"]),
+                "exact diff",
+            )
+
+    def test_candidate_refusals(self) -> None:
+        """Reject an unexpected branch, source commit, or changed scope."""
+        base = "a" * 40
+        for outputs in (
+            ["feature/wrong\n"],
+            ["feature/example\n", "b" * 40],
+            ["feature/example\n", base, "extra.py\x00"],
+        ):
+            with self.subTest(outputs=outputs), patch.object(
+                review, "git", side_effect=outputs
+            ):
+                with self.assertRaises(RuntimeError):
+                    review.candidate("feature/example", base, ["file.py"])
+
+    def test_candidate_invalid_path(self) -> None:
+        """Reject traversal and repeated paths before reading a diff."""
+        base = "a" * 40
+        for paths in (["../x"], ["x", "x"], ["/tmp/x"]):
+            with self.subTest(paths=paths), patch.object(
+                review, "git", side_effect=["feature/example\n", base]
+            ):
+                with self.assertRaises(RuntimeError):
+                    review.candidate("feature/example", base, paths)
+
 
 if __name__ == "__main__":
     unittest.main()
