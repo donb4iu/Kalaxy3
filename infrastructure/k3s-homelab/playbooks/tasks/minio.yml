@@ -1,4 +1,40 @@
 ---
+- name: Retrieve MinIO credentials through scoped OpenBao access
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - >-
+        {{ playbook_dir ~
+        ("/../../scripts/" if (playbook_dir | basename) == "phases"
+        else "/../scripts/") ~ "openbao-credential-reader.py" }}
+      - ansible
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_become: false
+  register: minio_openbao_credentials
+  changed_when: false
+  no_log: true
+  when: install_minio | bool
+
+- name: Bind the repository-managed MinIO deployment credentials
+  ansible.builtin.set_fact:
+    minio_root_user: >-
+      {{ (minio_openbao_credentials.stdout | from_json).minio_root_user }}
+    minio_root_password: >-
+      {{ (minio_openbao_credentials.stdout | from_json).minio_root_password }}
+  no_log: true
+  when: install_minio | bool
+
+- name: Require exact OpenBao credential authority
+  ansible.builtin.assert:
+    that:
+      - minio_root_user == (minio_openbao_credentials.stdout | from_json).minio_root_user
+      - minio_root_password == (minio_openbao_credentials.stdout | from_json).minio_root_password
+  no_log: true
+  when: install_minio | bool
+
+
 - name: Verify MinIO password was changed
   ansible.builtin.assert:
     that:
