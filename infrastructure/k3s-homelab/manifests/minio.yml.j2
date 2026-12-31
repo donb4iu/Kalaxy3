@@ -128,7 +128,9 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - server
-            - http://minio-{0...4}.minio-headless.minio.svc.cluster.local/data
+            - --certs-dir
+            - /etc/minio/certs
+            - https://minio-{0...4}.minio-headless.minio.svc.cluster.local/data
             - --console-address
             - :9001
           env:
@@ -167,6 +169,26 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: minio-tls
+              mountPath: /etc/minio/certs
+              readOnly: true
+      volumes:
+        - name: minio-tls
+          projected:
+            defaultMode: 0400
+            sources:
+              - secret:
+                  name: kalaxy3-minio-server-tls
+                  items:
+                    - key: tls.crt
+                      path: public.crt
+                    - key: tls.key
+                      path: private.key
+              - configMap:
+                  name: kalaxy3-service-ca
+                  items:
+                    - key: ca.crt
+                      path: CAs/kalaxy3-service-root.crt
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -194,5 +216,12 @@ spec:
   endpoints:
     - port: api
       path: /minio/v2/metrics/cluster
-      scheme: http
+      scheme: https
+      tlsConfig:
+        ca:
+          configMap:
+            name: kalaxy3-service-ca
+            key: ca.crt
+        serverName: minio-api.minio.svc.cluster.local
+        insecureSkipVerify: false
       interval: 60s
