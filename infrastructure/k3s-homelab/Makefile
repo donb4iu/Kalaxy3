@@ -178,7 +178,7 @@ radar-deploy: cluster-guardrails
 	$(ANSIBLE) playbooks/platform.yml -e platform_phase=radar
 
 phase-6: cluster-guardrails
-	$(ANSIBLE) playbooks/phases/phase-06-minio.yml $(VAULT)
+	$(ANSIBLE) playbooks/phases/phase-06-minio.yml
 
 phase-7:
 	@echo "Complete markdown/Infrastructure/K3s_Homelab/Phase_Notes.md security, DNS, TLS, backup, and Cloudflare decisions."
