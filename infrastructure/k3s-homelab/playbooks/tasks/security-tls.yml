@@ -4,7 +4,7 @@
     that:
       - helm_chart_lock.charts.cert_manager.archive_sha256 is match('^[0-9a-f]{64}$')
       - helm_chart_lock.charts.cert_manager.chart == 'oci://quay.io/jetstack/charts/cert-manager'
-      - helm_chart_lock.charts.cert_manager.version == '1.21.4'
+      - helm_chart_lock.charts.cert_manager.version == 'v1.21.4'
 
 - name: Require existing observability platform
   ansible.builtin.command:
@@ -38,14 +38,14 @@
     - name: Download pinned cert-manager OCI chart
       ansible.builtin.command: >-
         {{ helm_binary }} pull oci://quay.io/jetstack/charts/cert-manager
-        --version v{{ helm_chart_lock.charts.cert_manager.version }}
+        --version {{ helm_chart_lock.charts.cert_manager.version }}
         --destination {{ tls_stage.path }}
       environment: "{{ helm_environment }}"
       changed_when: false
 
     - name: Inspect downloaded archive checksum
       ansible.builtin.stat:
-        path: "{{ tls_stage.path }}/cert-manager-v{{ helm_chart_lock.charts.cert_manager.version }}.tgz"
+        path: "{{ tls_stage.path }}/cert-manager-{{ helm_chart_lock.charts.cert_manager.version }}.tgz"
         checksum_algorithm: sha256
         get_checksum: true
       register: tls_chart
@@ -68,7 +68,7 @@
     - name: Install cert-manager from exact verified OCI chart archive
       ansible.builtin.command: >-
         {{ helm_binary }} upgrade --install cert-manager
-        {{ tls_stage.path }}/cert-manager-v{{ helm_chart_lock.charts.cert_manager.version }}.tgz
+        {{ tls_stage.path }}/cert-manager-{{ helm_chart_lock.charts.cert_manager.version }}.tgz
         --version {{ helm_chart_lock.charts.cert_manager.version }}
         --namespace cert-manager --create-namespace
         --values {{ tls_stage.path }}/shared-tls-values.yml

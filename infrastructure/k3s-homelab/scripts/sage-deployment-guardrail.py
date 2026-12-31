@@ -28,7 +28,7 @@ def exact_version(value: str) -> bool:
     return (
         value not in {"", "UNRESOLVED", "latest", "stable"}
         and re.fullmatch(
-            r"[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?",
+            r"v?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?",
             value,
         )
         is not None
