@@ -1,0 +1,28 @@
+---
+- name: Verify the admitted private evidence identity infrastructure
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require existing protected controller SDK and service trust
+      ansible.builtin.assert:
+        that:
+          - private_evidence_python is defined
+          - private_evidence_ca_file is defined
+    - name: Inspect role policy and identity scope without mutation
+      ansible.builtin.command:
+        argv:
+          - "{{ private_evidence_python }}"
+          - "{{ playbook_dir }}/../../scripts/private-evidence-identities.py"
+          - --ca
+          - "{{ private_evidence_ca_file }}"
+          - --inspect-iam
+      register: identity_readback
+      no_log: true
+      changed_when: false
+      when: not ansible_check_mode
+    - name: Report non-secret technical identity scope
+      ansible.builtin.debug:
+        msg: "{{ identity_readback.stdout | from_json }}"
+      when: not ansible_check_mode
