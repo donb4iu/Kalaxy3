@@ -1,0 +1,3 @@
+# Controller-only, already observed SDK versions.
+boto3==1.40.45
+minio==7.2.20
