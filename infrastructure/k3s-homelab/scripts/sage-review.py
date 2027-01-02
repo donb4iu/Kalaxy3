@@ -17,6 +17,11 @@ from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT.parent.parent / "scripts/sage"))
+from inference_health import amd_health
+from inference_lifecycle import (
+    InferenceUnknown, ProviderEnded, deadline_seconds, invoke_stream,
+)
 CONFIG = ROOT / "playbooks/files/review-credential-access.json"
 NAMESPACE = "sage-review"
 NAME = "kalaxy3-sage-review-credential-reader"
@@ -74,7 +79,14 @@ def request(path: str, key: str,
         headers={"Authorization": "Bearer " + key,
                  "Content-Type": "application/json"},
     )
-    with opener.open(req, timeout=900 if body else 30) as response:
+    if body is not None:
+        limit = deadline_seconds(3600)
+        return invoke_stream(
+            lambda: opener.open(req, timeout=limit),
+            ENDPOINT + path, req.data, MODEL, limit,
+            health=lambda: amd_health(reader.KUBECONFIG, MODEL),
+        )
+    with opener.open(req, timeout=30) as response:
         return json.load(response)
 
 
@@ -247,7 +259,7 @@ def review(output: Path, branch: str, base: str, objective: str,
     )
     response = request("/api/chat/2", key, {
         "model": MODEL, "messages": [{"role": "user", "content": prompt}],
-        "stream": False, "format": "json",
+        "stream": True, "format": "json",
         "options": {"temperature": 0, "num_ctx": 32768},
     })
     reader.require(response.get("model") == MODEL, "Unexpected response model")
@@ -261,6 +273,9 @@ def review(output: Path, branch: str, base: str, objective: str,
         "base": base, "branch": branch, "paths": sorted(paths),
         "objective": objective,
         "candidate_diff_sha256": hashlib.sha256(diff.encode()).hexdigest(),
+        "inference_attempt_id": response["inference_attempt_id"],
+        "inference_metrics": response["inference_metrics"],
+        "provider_response_sha256": response["provider_response_sha256"],
         "review": findings,
     }
     write_receipt(target, result)
@@ -289,6 +304,9 @@ def main() -> int:
                            "Review requires explicit objective and candidate")
             review(args.output, args.branch, args.base, args.objective, args.path)
         return 0
+    except (InferenceUnknown, ProviderEnded) as error:
+        print(str(error), file=sys.stderr)
+        return 1
     except Exception as error:
         # Never display an exception that could contain transport credentials.
         print("Reviewer operation failed: " + type(error).__name__, file=sys.stderr)

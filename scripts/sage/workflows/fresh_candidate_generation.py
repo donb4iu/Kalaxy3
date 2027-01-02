@@ -92,7 +92,7 @@ class ProviderInvoker(Protocol):
         system_instruction: str,
         endpoint: str,
         model: str,
-        timeout_seconds: int = 180,
+        timeout_seconds: int = 3600,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """Invoke one fresh JSON role through the configured provider."""
 
@@ -691,7 +691,7 @@ def invoke_fresh_candidate_json(
     system_instruction: str,
     endpoint: str,
     model: str,
-    timeout_seconds: int = 180,
+    timeout_seconds: int = 3600,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Invoke bounded implementation cognition using qualified GPT-OSS settings."""
     result, receipt = invoke_ollama_json(

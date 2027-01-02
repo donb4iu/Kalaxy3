@@ -672,9 +672,18 @@ def _fixture_server(observed: list[dict[str, Any]]) -> HTTPServer:
                 },
                 "done": True,
             }
-            raw = json.dumps(response).encode("utf-8")
+            response["done"] = False
+            final = {
+                "model": "fixture-model",
+                "message": {"role": "assistant", "content": ""},
+                "done": True,
+                "done_reason": "stop",
+            }
+            raw = (
+                json.dumps(response) + "\n" + json.dumps(final) + "\n"
+            ).encode("utf-8")
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -693,6 +702,8 @@ def _assert_fresh_wire(
     """Assert no Architect/prior-role chat or provider thinking crossed the boundary."""
     if len(observed) != 1:
         raise RuntimeError("expected one fresh provider call")
+    if observed[0].get("stream") is not True:
+        raise RuntimeError("workflow manager did not request streaming")
     messages = observed[0].get("messages")
     roles = (
         [item.get("role") for item in messages]

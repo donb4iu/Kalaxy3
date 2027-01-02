@@ -6,12 +6,16 @@ import hashlib
 import json
 import os
 import socket
-import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
+
+from inference_health import ollama_health
+from inference_lifecycle import (
+    InferenceUnknown, ProviderEnded, deadline_seconds, invoke_stream,
+)
 
 STATE_ROOT = Path("~/.local/state/kalaxy3/sage-llm-role-invocation").expanduser()
 ENDPOINT_ENV = "SAGE_LLM_ROLE_ENDPOINT"
@@ -138,7 +142,7 @@ def _request_payload(
         "model": model.strip(),
         "messages": messages,
         "format": response_format,
-        "stream": False,
+        "stream": True,
     }
     if think is not None:
         wire["think"] = think
@@ -214,13 +218,28 @@ def _decode_result(raw: bytes) -> tuple[dict[str, Any], Mapping[str, Any]]:
     return result, outer
 
 
+
+def _invoke_stream(request: urllib.request.Request, base: str, encoded: bytes,
+                   model: str, timeout_seconds: int) -> dict[str, Any]:
+    """Supervise the shared transport without changing role authority."""
+    try:
+        limit = deadline_seconds(timeout_seconds)
+        return invoke_stream(
+            lambda: urllib.request.urlopen(request, timeout=limit),
+            base, encoded, model.strip(), limit,
+            health=lambda: ollama_health(base, model.strip()),
+        )
+    except (InferenceUnknown, ProviderEnded, ValueError) as error:
+        raise RoleInvocationError(str(error)) from error
+
+
 def invoke_ollama_json(
     *,
     envelope: Mapping[str, Any],
     system_instruction: str,
     endpoint: str,
     model: str,
-    timeout_seconds: int = 180,
+    timeout_seconds: int = 3600,
     response_format: str | Mapping[str, Any] = "json",
     think: bool | str | None = None,
     num_ctx: int | None = None,
@@ -250,16 +269,16 @@ def invoke_ollama_json(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-            raw = response.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
-        raise RoleInvocationError(f"Ollama invocation failed: {error}") from error
+    provider = _invoke_stream(request, base, encoded, model, timeout_seconds)
+    raw = stable_json(provider).encode()
     completed_at = datetime.now().astimezone().isoformat(timespec="seconds")
     result, outer = _decode_result(raw)
     receipt = _build_receipt(
         envelope, encoded, raw, result, outer, base, model, started_at, completed_at
     )
+    receipt["provider_response_sha256"] = provider["provider_response_sha256"]
+    receipt["inference_attempt_id"] = provider["inference_attempt_id"]
+    receipt["inference_metrics"] = provider["inference_metrics"]
     return result, receipt
 
 
