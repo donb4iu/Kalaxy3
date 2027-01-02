@@ -4,6 +4,8 @@
   connection: local
   gather_facts: false
   become: false
+  vars:
+    ansible_become: false
   tasks:
     - name: Require existing protected controller SDK and service trust
       ansible.builtin.assert:

@@ -1,0 +1,27 @@
+---
+- name: Reconcile approved public evidence reader workload resources
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    ansible_become: false
+  tasks:
+    - name: Require explicitly authorized public reader activation
+      ansible.builtin.assert:
+        that:
+          - private_evidence_python is defined
+          - private_evidence_access_activate | default('') == 'scoped-readers'
+    - name: Reconcile separate evidence reader workload resources
+      ansible.builtin.command:
+        argv:
+          - "{{ private_evidence_python }}"
+          - "{{ playbook_dir }}/../../scripts/private-evidence-access.py"
+          - prepare
+      register: public_readers
+      changed_when: true
+      when: not ansible_check_mode
+    - name: Report public reader reconciliation
+      ansible.builtin.debug:
+        msg: "{{ public_readers.stdout }}"
+      when: not ansible_check_mode
